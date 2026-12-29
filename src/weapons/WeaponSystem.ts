@@ -55,7 +55,7 @@ export interface WeaponUpdateInput {
   grounded: boolean;
 }
 
-const DUAL_BURULGAN_RPM_MULT = 1.45;
+const DUAL_BURULGAN_RPM_MULT = 1.25;
 const DUAL_BURULGAN_SPREAD_MULT = 1.45;
 const DUAL_BURULGAN_RELOAD_MULT = 1.18;
 
@@ -95,7 +95,7 @@ export class WeaponSystem {
       burulgan: this.createInitialState('burulgan'),
       qumbara: this.createInitialState('qumbara'),
     };
-    this.breathRemaining = WEAPONS.leylek.holdBreath?.maxDuration ?? 3.0;
+    this.breathRemaining = WEAPONS.leylek.holdBreath?.maxDuration ?? 6.0;
     this.states.qargi.drawTimer = WEAPONS.qargi.drawTime;
   }
 
@@ -251,7 +251,7 @@ export class WeaponSystem {
     this.states.qarmaq = this.createInitialState('qarmaq');
     this.states.burulgan = this.createInitialState('burulgan');
     this.states.qumbara = this.createInitialState('qumbara');
-    this.breathRemaining = WEAPONS.leylek.holdBreath?.maxDuration ?? 3.0;
+    this.breathRemaining = WEAPONS.leylek.holdBreath?.maxDuration ?? 6.0;
     this.holdingBreath = false;
     this.burulganDual = false;
     this.burulganNextHand = 'right';
@@ -289,7 +289,8 @@ export class WeaponSystem {
   }
 
   public getBreathRatio(): number {
-    const max = WEAPONS.leylek.holdBreath?.maxDuration ?? 3.0;
+    const activeBreathCfg = this.getActiveConfig().holdBreath ?? WEAPONS.leylek.holdBreath;
+    const max = activeBreathCfg?.maxDuration ?? 6.0;
     return max > 0 ? this.breathRemaining / max : 1;
   }
 
@@ -474,10 +475,10 @@ export class WeaponSystem {
       st.zoomIndex = st.zoomIndex === 1 ? 2 : 1;
     }
 
-    // Hold breath for Leylek scope
-    const breathCfg = WEAPONS.leylek.holdBreath;
+    // Auto-hold breath for sniper scopes (LEYLƏK & AWM) when standing still/slow or holding Shift
+    const breathCfg = cfg.holdBreath ?? WEAPONS.leylek.holdBreath;
     if (breathCfg) {
-      const canUse = this.isSniperScoped() && input.shiftHeld;
+      const canUse = this.isSniperScoped() && (input.shiftHeld || input.moveSpeed < 1.2);
       if (
         canUse &&
         (this.holdingBreath

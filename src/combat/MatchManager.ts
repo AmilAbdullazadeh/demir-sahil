@@ -260,6 +260,20 @@ export class MatchManager {
     this.playerProtectionTimer = 0;
   }
 
+  public healPlayerPercent(pct: number): { healed: number; newHp: number; maxHp: number } {
+    if (!this.playerAlive || this.playerHp >= this.playerMaxHp || pct <= 0) {
+      return { healed: 0, newHp: this.playerHp, maxHp: this.playerMaxHp };
+    }
+    const rawHeal = Math.round(this.playerMaxHp * pct);
+    const prevHp = this.playerHp;
+    this.playerHp = Math.min(this.playerMaxHp, this.playerHp + Math.max(1, rawHeal));
+    return {
+      healed: this.playerHp - prevHp,
+      newHp: this.playerHp,
+      maxHp: this.playerMaxHp,
+    };
+  }
+
   public setBotAlive(botId: CombatantId, alive: boolean): void {
     const row = this.stats.get(botId);
     if (row) row.alive = alive;

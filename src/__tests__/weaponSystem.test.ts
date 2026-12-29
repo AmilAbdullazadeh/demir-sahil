@@ -29,7 +29,7 @@ function advance(ws: WeaponSystem, seconds: number, input: Partial<WeaponUpdateI
 }
 
 describe('WeaponSystem', () => {
-  it('fires QARGI at ~680 RPM with accurate first 5 shots then stronger recoil', () => {
+  it('fires QARGI at ~640 RPM with accurate first 5 shots then stronger recoil', () => {
     const ws = new WeaponSystem();
     advance(ws, WEAPONS.qargi.drawTime + 0.05);
 
@@ -44,12 +44,12 @@ describe('WeaponSystem', () => {
     expect(Math.max(...shotPitches.slice(0, 5))).toBeLessThan(0.3);
     expect(shotPitches[5]).toBeGreaterThan(0.6);
 
-    // Cadence check over 1 second (~11 shots at 680 RPM = 11.33 shots/sec)
+    // Cadence check over 1 second (~10.7 shots at 640 RPM)
     const ws2 = new WeaponSystem();
     advance(ws2, WEAPONS.qargi.drawTime + 0.05);
     const shotsInOneSec = advance(ws2, 1.0, { fireHeld: true });
-    expect(shotsInOneSec).toBeGreaterThanOrEqual(11);
-    expect(shotsInOneSec).toBeLessThanOrEqual(13);
+    expect(shotsInOneSec).toBeGreaterThanOrEqual(10);
+    expect(shotsInOneSec).toBeLessThanOrEqual(12);
   });
 
   it('supports QARGI 1.5x ADS toggle and 2.4 s reload', () => {
@@ -73,10 +73,10 @@ describe('WeaponSystem', () => {
     expect(ws.getActiveState().magAmmo).toBe(25);
     advance(ws, 0.5);
     expect(ws.getActiveState().magAmmo).toBe(30);
-    expect(ws.getActiveState().reserveAmmo).toBe(115);
+    expect(ws.getActiveState().reserveAmmo).toBe(175);
   });
 
-  it('enforces LEYLEK 40 RPM bolt cycle, 4x/8x zoom cycling, and 3.0 s hold-breath', () => {
+  it('enforces LEYLEK 40 RPM bolt cycle, 4x/8x zoom cycling, and 6.0 s auto hold-breath', () => {
     const ws = new WeaponSystem();
     ws.switchTo('leylek');
     expect(ws.getActiveId()).toBe('leylek');
@@ -94,17 +94,17 @@ describe('WeaponSystem', () => {
     ws.update(baseInput({ wheelDelta: 1 }));
     expect(ws.getActiveZoom()).toBe(8);
 
-    // Hold breath drains to 0 over 3.0 s and zeroes sway while active
-    ws.update(baseInput({ dt: 0.2, shiftHeld: true }));
+    // Hold breath auto-activates when scoped & standing still, drains over 6.0 s and zeroes sway
+    ws.update(baseInput({ dt: 0.2, shiftHeld: false, moveSpeed: 0 }));
     expect(ws.isHoldingBreath()).toBe(true);
     expect(ws.getScopeSway()).toEqual({ yawRad: 0, pitchRad: 0 });
-    advance(ws, 2.8, { shiftHeld: true });
+    advance(ws, 5.77, { shiftHeld: true });
     expect(ws.getBreathSeconds()).toBeCloseTo(0, 2);
     expect(ws.isHoldingBreath()).toBe(false);
 
-    // Release shift regenerates breath
-    advance(ws, 1.0, { shiftHeld: false });
-    expect(ws.getBreathSeconds()).toBeGreaterThan(0.5);
+    // Moving quickly without shift regenerates breath
+    advance(ws, 1.0, { shiftHeld: false, moveSpeed: 4.0 });
+    expect(ws.getBreathSeconds()).toBeGreaterThan(1.0);
 
     // Bolt cycle lock (~1.5 s at 40 RPM)
     const first = ws.update(baseInput({ dt: 0.02, firePressed: true }));
@@ -135,10 +135,10 @@ describe('WeaponSystem', () => {
     expect(ws.getActiveState().magAmmo).toBe(4);
     advance(ws, 0.5);
     expect(ws.getActiveState().magAmmo).toBe(5);
-    expect(ws.getActiveState().reserveAmmo).toBe(24);
+    expect(ws.getActiveState().reserveAmmo).toBe(34);
   });
 
-  it('handles CAXMAQ semi-auto pistol (12 mag, 1.5 s reload), QARMAQ melee, and QUMBARA', () => {
+  it('handles CAXMAQ semi-auto pistol (17 mag, 1.5 s reload), QARMAQ melee, and QUMBARA', () => {
     const ws = new WeaponSystem();
     ws.switchTo('caxmaq');
     advance(ws, WEAPONS.caxmaq.drawTime + 0.05);
@@ -148,12 +148,12 @@ describe('WeaponSystem', () => {
     const shot = ws.update(baseInput({ dt: 0.05, fireHeld: true, firePressed: true }));
     expect(shot?.weaponId).toBe('caxmaq');
     expect(shot?.isMelee).toBe(false);
-    expect(ws.getActiveState().magAmmo).toBe(11);
+    expect(ws.getActiveState().magAmmo).toBe(16);
 
     ws.update(baseInput({ reloadPressed: true }));
     advance(ws, 1.6);
-    expect(ws.getActiveState().magAmmo).toBe(12);
-    expect(ws.getActiveState().reserveAmmo).toBe(47);
+    expect(ws.getActiveState().magAmmo).toBe(17);
+    expect(ws.getActiveState().reserveAmmo).toBe(84);
 
     // Qarmaq melee swing
     ws.switchTo('qarmaq');
@@ -173,7 +173,7 @@ describe('WeaponSystem', () => {
     expect(ws.getActiveState().magAmmo).toBe(WEAPONS.leylek.magSize);
   });
 
-  it('fires BURULGAN at ~1080 RPM with flat counter-recoil, 33 mag, 1.9 s reload, and 1.25x ADS', () => {
+  it('fires BURULGAN at ~780 RPM with flat counter-recoil, 35 mag, 1.9 s reload, and 1.25x ADS', () => {
     const ws = new WeaponSystem();
     ws.switchTo('burulgan');
     expect(ws.getActiveId()).toBe('burulgan');
@@ -188,29 +188,29 @@ describe('WeaponSystem', () => {
     // First 7 shots exhibit flat counter-recoil climb (< 0.25 deg)
     const pitches: number[] = [];
     for (let i = 0; i < 7; i++) {
-      const shot = ws.update(baseInput({ dt: 0.06, fireHeld: true }));
+      const shot = ws.update(baseInput({ dt: 0.085, fireHeld: true }));
       expect(shot?.weaponId).toBe('burulgan');
       pitches.push(shot!.recoilPitchDeg);
     }
     expect(Math.max(...pitches)).toBeLessThan(0.25);
-    expect(ws.getActiveState().magAmmo).toBe(26);
+    expect(ws.getActiveState().magAmmo).toBe(28);
 
     // Reload takes 1.9 seconds
     ws.update(baseInput({ reloadPressed: true }));
     expect(ws.getAnimState()).toBe('reload');
     advance(ws, 1.5);
-    expect(ws.getActiveState().magAmmo).toBe(26);
+    expect(ws.getActiveState().magAmmo).toBe(28);
     advance(ws, 0.5);
-    expect(ws.getActiveState().magAmmo).toBe(33);
-    expect(ws.getActiveState().reserveAmmo).toBe(158);
+    expect(ws.getActiveState().magAmmo).toBe(35);
+    expect(ws.getActiveState().reserveAmmo).toBe(203);
 
-    // High-RPM cadence check (~18 shots/sec at 1080 RPM)
+    // Authentic Point Blank RPM cadence check (~13 shots/sec at 780 RPM)
     const ws2 = new WeaponSystem();
     ws2.resetForRespawn('burulgan');
     advance(ws2, WEAPONS.burulgan.drawTime + 0.05);
     const shotsInOneSec = advance(ws2, 1.0, { fireHeld: true });
-    expect(shotsInOneSec).toBeGreaterThanOrEqual(17);
-    expect(shotsInOneSec).toBeLessThanOrEqual(19);
+    expect(shotsInOneSec).toBeGreaterThanOrEqual(12);
+    expect(shotsInOneSec).toBeLessThanOrEqual(14);
   });
 
   it('supports Slot 6 QUMBARA throwable weapon with throw anim and Poliqon refill', () => {
@@ -236,17 +236,17 @@ describe('WeaponSystem', () => {
 });
 
 describe('ARI (burulgan) Single / Dual-Wield mode', () => {
-  it('defaults to single mode with 33-round mag capacity', () => {
+  it('defaults to single mode with 35-round mag capacity', () => {
     const ws = new WeaponSystem();
     ws.switchTo('burulgan');
     expect(ws.isBurulganDual()).toBe(false);
-    expect(ws.getEffectiveMagSize('burulgan')).toBe(33);
-    expect(ws.getEffectiveMagSize()).toBe(33);
-    expect(ws.getActiveState().magAmmo).toBe(33);
+    expect(ws.getEffectiveMagSize('burulgan')).toBe(35);
+    expect(ws.getEffectiveMagSize()).toBe(35);
+    expect(ws.getActiveState().magAmmo).toBe(35);
   });
 
   it('conserves ammo strictly when switching Single -> Dual (full and partial reserves)', () => {
-    // Full 33 + plenty of reserve -> 66 mag, reserve reduced by exactly 33
+    // Full 35 + plenty of reserve -> 70 mag, reserve reduced by exactly 35
     const wsFull = new WeaponSystem();
     wsFull.switchTo('burulgan');
     const stFull = wsFull.getActiveState();
@@ -254,9 +254,9 @@ describe('ARI (burulgan) Single / Dual-Wield mode', () => {
     expect(wsFull.setBurulganDual(true, true)).toBe(true);
     expect(wsFull.setBurulganDual(true, true)).toBe(false);
     expect(wsFull.isBurulganDual()).toBe(true);
-    expect(wsFull.getEffectiveMagSize('burulgan')).toBe(66);
-    expect(stFull.magAmmo).toBe(66);
-    expect(stFull.reserveAmmo).toBe(WEAPONS.burulgan.reserveAmmo - 33);
+    expect(wsFull.getEffectiveMagSize('burulgan')).toBe(70);
+    expect(stFull.magAmmo).toBe(70);
+    expect(stFull.reserveAmmo).toBe(WEAPONS.burulgan.reserveAmmo - 35);
     expect(stFull.magAmmo + stFull.reserveAmmo).toBe(initialTotal);
 
     // Partial 20 + limited reserve 10 -> 30 mag, reserve 0 (no free ammo invented)
@@ -273,7 +273,7 @@ describe('ARI (burulgan) Single / Dual-Wield mode', () => {
   });
 
   it('conserves ammo strictly when switching Dual -> Single (overflow returned to reserve)', () => {
-    // 66 mag -> 33 mag, overflow 33 returned to reserve
+    // 70 mag -> 35 mag, overflow 35 returned to reserve
     const wsOverflow = new WeaponSystem();
     wsOverflow.switchTo('burulgan');
     wsOverflow.setBurulganDual(true, true);
@@ -281,8 +281,8 @@ describe('ARI (burulgan) Single / Dual-Wield mode', () => {
     const total = stOverflow.magAmmo + stOverflow.reserveAmmo;
     expect(wsOverflow.setBurulganDual(false, true)).toBe(true);
     expect(wsOverflow.isBurulganDual()).toBe(false);
-    expect(wsOverflow.getEffectiveMagSize('burulgan')).toBe(33);
-    expect(stOverflow.magAmmo).toBe(33);
+    expect(wsOverflow.getEffectiveMagSize('burulgan')).toBe(35);
+    expect(stOverflow.magAmmo).toBe(35);
     expect(stOverflow.reserveAmmo).toBe(WEAPONS.burulgan.reserveAmmo);
     expect(stOverflow.magAmmo + stOverflow.reserveAmmo).toBe(total);
 
@@ -313,7 +313,7 @@ describe('ARI (burulgan) Single / Dual-Wield mode', () => {
     expect(hands).toEqual(['right', 'left', 'right', 'left']);
   });
 
-  it('fires ~1.45x faster in dual mode with wider akimbo spread', () => {
+  it('fires ~1.25x faster in dual mode with wider akimbo spread', () => {
     const wsSingle = new WeaponSystem();
     wsSingle.resetForRespawn('burulgan', true);
     const singleSpread = wsSingle.getCurrentSpreadDeg(0, true);
@@ -326,10 +326,10 @@ describe('ARI (burulgan) Single / Dual-Wield mode', () => {
     const dualShots = advance(wsDual, 1.0, { fireHeld: true });
 
     expect(dualSpread).toBeCloseTo(singleSpread * 1.45, 4);
-    expect(singleShots).toBeGreaterThanOrEqual(17);
-    expect(singleShots).toBeLessThanOrEqual(19);
-    expect(dualShots).toBeGreaterThanOrEqual(25);
-    expect(dualShots).toBeLessThanOrEqual(27);
+    expect(singleShots).toBeGreaterThanOrEqual(12);
+    expect(singleShots).toBeLessThanOrEqual(14);
+    expect(dualShots).toBeGreaterThanOrEqual(15);
+    expect(dualShots).toBeLessThanOrEqual(18);
   });
 
   it('blocks ADS while in dual mode and cancels active ADS/reload on toggle', () => {
@@ -357,7 +357,7 @@ describe('ARI (burulgan) Single / Dual-Wield mode', () => {
     expect(ws.getAnimState()).toBe('idle');
   });
 
-  it('reloads dual mode to 66 rounds taking ~1.18x longer than single reload', () => {
+  it('reloads dual mode to 70 rounds taking ~1.18x longer than single reload', () => {
     const ws = new WeaponSystem();
     ws.resetForRespawn('burulgan', true);
     ws.setBurulganDual(true, true);
@@ -368,7 +368,7 @@ describe('ARI (burulgan) Single / Dual-Wield mode', () => {
     for (let i = 0; i < 6; i++) {
       ws.update(baseInput({ dt: 0.08, fireHeld: true }));
     }
-    expect(ws.getActiveState().magAmmo).toBe(60);
+    expect(ws.getActiveState().magAmmo).toBe(64);
 
     ws.update(baseInput({ reloadPressed: true }));
     expect(ws.getAnimState()).toBe('reload');
@@ -376,26 +376,26 @@ describe('ARI (burulgan) Single / Dual-Wield mode', () => {
     // Still reloading at single reload duration (1.9 s)
     advance(ws, WEAPONS.burulgan.reloadTime);
     expect(ws.getAnimState()).toBe('reload');
-    expect(ws.getActiveState().magAmmo).toBe(60);
+    expect(ws.getActiveState().magAmmo).toBe(64);
 
     // Finishes by 1.18x reload duration (2.242 s)
     advance(ws, 0.45);
     expect(ws.getAnimState()).toBe('idle');
-    expect(ws.getActiveState().magAmmo).toBe(66);
-    expect(ws.getActiveState().reserveAmmo).toBe(WEAPONS.burulgan.reserveAmmo - 39);
+    expect(ws.getActiveState().magAmmo).toBe(70);
+    expect(ws.getActiveState().reserveAmmo).toBe(WEAPONS.burulgan.reserveAmmo - 41);
   });
 
-  it('resets dual mode back to single 33-round mode on respawn', () => {
+  it('resets dual mode back to single 35-round mode on respawn', () => {
     const ws = new WeaponSystem();
     ws.switchTo('burulgan');
     ws.setBurulganDual(true, true);
     expect(ws.isBurulganDual()).toBe(true);
-    expect(ws.getEffectiveMagSize('burulgan')).toBe(66);
+    expect(ws.getEffectiveMagSize('burulgan')).toBe(70);
 
     ws.resetForRespawn('burulgan', true);
     expect(ws.isBurulganDual()).toBe(false);
-    expect(ws.getEffectiveMagSize('burulgan')).toBe(33);
-    expect(ws.getActiveState().magAmmo).toBe(33);
+    expect(ws.getEffectiveMagSize('burulgan')).toBe(35);
+    expect(ws.getActiveState().magAmmo).toBe(35);
     expect(ws.getActiveState().reserveAmmo).toBe(WEAPONS.burulgan.reserveAmmo);
   });
 });

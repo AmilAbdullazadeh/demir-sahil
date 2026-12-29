@@ -753,7 +753,8 @@ export class BotManager {
     const angularHitRadius = Math.atan2(0.55, Math.max(2, dist)) * (180 / Math.PI);
     const dot = Math.max(-1, Math.min(1, idealDir.x * shotDir.x + idealDir.y * shotDir.y + idealDir.z * shotDir.z));
     const missAngleDeg = Math.acos(dot) * (180 / Math.PI);
-    const hit = missAngleDeg <= angularHitRadius + 0.9;
+    const hit = missAngleDeg <= angularHitRadius + 0.45;
+    const isSniper = bot.weaponId === 'leylek' || bot.weaponId === 'awm';
 
     this.tmpShotVec.set(shotDir.x, shotDir.y, shotDir.z);
     this.tmpEnd
@@ -762,10 +763,10 @@ export class BotManager {
     this.tracerPool.spawnTracer(
       this.tmpMuzzle,
       this.tmpEnd,
-      bot.weaponId === 'leylek',
+      isSniper,
       cfg.tracerDuration,
     );
-    this.tracerPool.spawnMuzzleSmoke(this.tmpMuzzle, this.tmpShotVec, bot.weaponId === 'leylek');
+    this.tracerPool.spawnMuzzleSmoke(this.tmpMuzzle, this.tmpShotVec, isSniper);
 
     if (!hit) return;
 

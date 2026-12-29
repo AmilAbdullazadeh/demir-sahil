@@ -110,6 +110,8 @@ export interface HudSnapshot {
   burulganDual?: boolean;
   reserveAmmo: number;
   grenades: number;
+  medkitsRemaining?: number;
+  medkitProgress?: number;
   isReloading: boolean;
   reloadProgress: number;
   isAds: boolean;
@@ -191,6 +193,7 @@ export interface HudCallbacks {
   onSkinSelect: (skinId: string) => void;
   onHeadgearSelect?: (id: HeadgearId) => void;
   onCharacterSelect?: (id: CharacterId) => void;
+  onToggleGeneralBoost?: () => void;
   onResetCareer?: () => void;
   onProfileChange?: (next: PlayerProfile) => void;
   onCycleCameraMode?: () => void;
@@ -523,6 +526,7 @@ export class HudController {
   private readonly keybindNoticeEl: HTMLElement;
   private readonly lowHpVignette: HTMLElement;
   private readonly damageVignette: HTMLElement;
+  private readonly healVignette: HTMLElement;
   private readonly damageArcLayer: HTMLElement;
   private readonly topScoreBar: HTMLElement;
   private readonly alphaScoreEl: HTMLElement;
@@ -541,6 +545,9 @@ export class HudController {
   private readonly ammoMag: HTMLElement;
   private readonly ammoRes: HTMLElement;
   private readonly grenadeBadge: HTMLElement;
+  private readonly medkitBadge: HTMLElement;
+  private readonly medkitBar: HTMLElement;
+  private readonly medkitBarFill: HTMLElement;
   private readonly zoomBadge: HTMLElement;
   private readonly reloadBar: HTMLElement;
   private readonly reloadFill: HTMLElement;
@@ -577,6 +584,7 @@ export class HudController {
   private announcerTimer = 0;
   private readyBannerTimer = 0;
   private damageFlash = 0;
+  private healFlash = 0;
   private damagePulseClock = 0;
   private reflexGlowTimer = 0;
   private killEmblemTimer = 0;
@@ -680,6 +688,7 @@ export class HudController {
     this.keybindNoticeEl = this.mustGet('.ds-kb-notice');
     this.lowHpVignette = this.mustGet('.ds-lowhp-vignette');
     this.damageVignette = this.mustGet('.ds-damage-vignette');
+    this.healVignette = this.mustGet('.ds-heal-vignette');
     this.damageArcLayer = this.mustGet('.ds-dmg-arcs');
     this.topScoreBar = this.mustGet('.ds-top-bar');
     this.alphaScoreEl = this.mustGet('.ds-score-alpha');
@@ -701,6 +710,9 @@ export class HudController {
     this.ammoMag = this.mustGet('.ds-ammo-mag');
     this.ammoRes = this.mustGet('.ds-ammo-res');
     this.grenadeBadge = this.mustGet('.ds-grenade-badge');
+    this.medkitBadge = this.mustGet('.ds-medkit-badge');
+    this.medkitBar = this.mustGet('.ds-medkit-bar');
+    this.medkitBarFill = this.mustGet('.ds-medkit-bar-fill');
     this.zoomBadge = this.mustGet('.ds-zoom-badge');
     this.reloadBar = this.mustGet('.ds-reload-bar');
     this.reloadFill = this.mustGet('.ds-reload-fill');
@@ -983,12 +995,21 @@ export class HudController {
       profile.totalKills > 0
         ? Math.round((profile.totalHeadshots / profile.totalKills) * 100)
         : 0;
+    const boostActive = Boolean(profile.generalBoostActive);
+    const snapXp = profile.savedCareerSnapshot?.totalXp ?? 0;
+    const boostBtnLabel = boostActive
+      ? AZ.lobby.restoreCareerFmt(snapXp)
+      : AZ.lobby.generalBoostOn;
+    const showBoostBtn = !boostActive || Boolean(profile.savedCareerSnapshot);
     this.lobbyCareerEl.innerHTML = `
-      <div class="ds-career-head" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+      <div class="ds-career-head" style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
         <h2 style="margin:0;">${AZ.lobby.careerStats}</h2>
-        <button type="button" class="ds-mini-btn ds-career-reset-btn" style="background:${this.resetCareerArmed ? 'rgba(217,48,37,0.22)' : 'rgba(18,28,36,0.92)'};border:1px solid ${this.resetCareerArmed ? '#ff5e47' : 'rgba(255,255,255,0.24)'};border-radius:5px;color:${this.resetCareerArmed ? '#ff9485' : '#e6edf2'};cursor:pointer;font-size:10px;font-weight:600;padding:4px 8px;">
-          ${this.resetCareerArmed ? AZ.lobby.resetCareerConfirm : AZ.lobby.resetCareer}
-        </button>
+        <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+          ${showBoostBtn ? `<button type="button" class="ds-mini-btn ds-general-toggle-btn" style="background:${boostActive ? 'rgba(242,182,50,0.22)' : 'rgba(22,78,99,0.86)'};border:1px solid ${boostActive ? '#f2b632' : 'rgba(125,211,252,0.5)'};border-radius:5px;color:${boostActive ? '#ffe28a' : '#e0f2fe'};cursor:pointer;font-size:10px;font-weight:700;padding:4px 8px;">${boostBtnLabel}</button>` : ''}
+          <button type="button" class="ds-mini-btn ds-career-reset-btn" style="background:${this.resetCareerArmed ? 'rgba(217,48,37,0.22)' : 'rgba(18,28,36,0.92)'};border:1px solid ${this.resetCareerArmed ? '#ff5e47' : 'rgba(255,255,255,0.24)'};border-radius:5px;color:${this.resetCareerArmed ? '#ff9485' : '#e6edf2'};cursor:pointer;font-size:10px;font-weight:600;padding:4px 8px;">
+            ${this.resetCareerArmed ? AZ.lobby.resetCareerConfirm : AZ.lobby.resetCareer}
+          </button>
+        </div>
       </div>
       <div class="ds-career-grid">
         <div><span>${AZ.lobby.kills}</span><strong>${profile.totalKills}</strong></div>
@@ -997,6 +1018,10 @@ export class HudController {
         <div><span>${AZ.lobby.wins}/${AZ.lobby.matches}</span><strong>${profile.matchesWon}/${profile.matchesPlayed}</strong></div>
       </div>
     `;
+    const boostBtn = this.lobbyCareerEl.querySelector<HTMLButtonElement>('.ds-general-toggle-btn');
+    boostBtn?.addEventListener('click', () => {
+      this.callbacks.onToggleGeneralBoost?.();
+    });
     const resetBtn = this.lobbyCareerEl.querySelector<HTMLButtonElement>('.ds-career-reset-btn');
     resetBtn?.addEventListener('click', () => {
       if (!this.resetCareerArmed) {
@@ -1097,12 +1122,12 @@ export class HudController {
             const isEquipped = equipped.includes(t.id);
             const check = canUnlockTitle(t.id, rankNumber, p);
             const costParts: string[] = [];
-            if (t.costRibbons > 0) costParts.push(`${t.costRibbons} Lent`);
-            if (t.costMedals > 0) costParts.push(`${t.costMedals} Medal`);
-            if (t.costMasterMedals > 0) costParts.push(`${t.costMasterMedals} Usta`);
+            if (t.costRibbons > 0) costParts.push(`${t.costRibbons} Ribbon${t.costRibbons > 1 ? 's' : ''}`);
+            if (t.costMedals > 0) costParts.push(`${t.costMedals} Medal${t.costMedals > 1 ? 's' : ''}`);
+            if (t.costMasterMedals > 0) costParts.push(`${t.costMasterMedals} Master`);
             const btnHtml = isUnlocked
-              ? `<button type="button" class="ds-title-btn ${isEquipped ? 'active' : ''}" data-title-equip="${t.id}">${isEquipped ? 'Çıxart' : 'Tax'}</button>`
-              : `<button type="button" class="ds-title-btn unlock" data-title-unlock="${t.id}" ${check.ok ? '' : 'disabled'} title="${escapeHtml(check.reasonAz)}">${check.ok ? 'Aç' : `R${t.unlockRank}`}</button>`;
+              ? `<button type="button" class="ds-title-btn ${isEquipped ? 'active' : ''}" data-title-equip="${t.id}">${isEquipped ? 'Unequip' : 'Equip'}</button>`
+              : `<button type="button" class="ds-title-btn unlock" data-title-unlock="${t.id}" ${check.ok ? '' : 'disabled'} title="${escapeHtml(check.reasonAz)}">${check.ok ? 'Unlock' : `R${t.unlockRank}`}</button>`;
             return `
               <div class="ds-title-node ${isUnlocked ? 'unlocked' : ''} ${isEquipped ? 'equipped' : ''}">
                 <div class="ds-title-node-top">
@@ -1112,7 +1137,7 @@ export class HudController {
                 <div class="ds-title-buff">+ ${t.buffTextAz}</div>
                 <div class="ds-title-debuff">- ${t.debuffTextAz}</div>
                 <div class="ds-title-foot">
-                  <span>${isUnlocked ? (isEquipped ? 'AKTİV' : 'AÇIQ') : costParts.join(' · ')}</span>
+                  <span>${isUnlocked ? (isEquipped ? 'ACTIVE' : 'UNLOCKED') : costParts.join(' · ')}</span>
                   ${btnHtml}
                 </div>
               </div>
@@ -1148,34 +1173,34 @@ export class HudController {
     panel.innerHTML = `
       <div class="ds-titles-bar">
         <div class="ds-titles-currencies">
-          <span>Point: <strong>${(p.points ?? 500).toLocaleString()}</strong></span>
-          <span>Lent: <strong>${p.ribbons ?? 0}</strong></span>
-          <span>Medal: <strong>${p.medals ?? 0}</strong></span>
-          <span>Usta: <strong>${p.masterMedals ?? 0}</strong></span>
+          <span>Points: <strong>${(p.points ?? 500).toLocaleString()}</strong></span>
+          <span>Ribbons: <strong>${p.ribbons ?? 0}</strong></span>
+          <span>Medals: <strong>${p.medals ?? 0}</strong></span>
+          <span>Master: <strong>${p.masterMedals ?? 0}</strong></span>
         </div>
         <div class="ds-titles-slots">
-          Slot: <strong>${mods.activeTitleCount} / ${maxSlots}</strong>
-          ${maxSlots === 0 ? '<small>(R8-də açılır)</small>' : ''}
+          Slots: <strong>${mods.activeTitleCount} / ${maxSlots}</strong>
+          ${maxSlots === 0 ? '<small>(unlocks at R8)</small>' : ''}
         </div>
       </div>
       <div class="ds-mods-strip">
-        <span>Atış: <strong>×${mods.fireRateMult.toFixed(2)}</strong></span>
-        <span>Təpmə: <strong>×${mods.recoilMult.toFixed(2)}</strong></span>
-        <span>Sürət: <strong>×${mods.moveSpeedMult.toFixed(2)}</strong></span>
+        <span>Fire Rate: <strong>×${mods.fireRateMult.toFixed(2)}</strong></span>
+        <span>Recoil: <strong>×${mods.recoilMult.toFixed(2)}</strong></span>
+        <span>Speed: <strong>×${mods.moveSpeedMult.toFixed(2)}</strong></span>
         <span>Reload: <strong>×${mods.reloadSpeedMult.toFixed(2)}</strong></span>
         <span>Q+Q Switch: <strong>×${mods.weaponSwitchSpeedMult.toFixed(2)}</strong></span>
-        <span>Zərər: <strong>×${mods.ammoDamageMult.toFixed(2)}</strong></span>
+        <span>Damage: <strong>×${mods.ammoDamageMult.toFixed(2)}</strong></span>
       </div>
       <div class="ds-titles-grid">${branchColsHtml}</div>
       <div class="ds-missions-box">
         <div class="ds-missions-head">
-          <h3>Missiya Kartları</h3>
-          <span>Tamamlanıb: <strong>${p.completedCardsCount ?? 0}</strong></span>
+          <h3>Mission Cards</h3>
+          <span>Completed: <strong>${p.completedCardsCount ?? 0}</strong></span>
         </div>
         <div class="ds-mcard-tabs">${cardsTabsHtml}</div>
         <div class="ds-mtasks-grid">${tasksHtml}</div>
         <div class="ds-mcard-reward">
-          Mükafat: +${activeCard.rewardPoints} Point · +${activeCard.rewardXp.toLocaleString()} XP · +${activeCard.rewardMedals} Medal${activeCard.rewardMasterMedals > 0 ? ` · +${activeCard.rewardMasterMedals} Usta Medalı` : ''}
+          Reward: +${activeCard.rewardPoints} Points · +${activeCard.rewardXp.toLocaleString()} XP · +${activeCard.rewardMedals} Medal${activeCard.rewardMasterMedals > 0 ? ` · +${activeCard.rewardMasterMedals} Master Medal` : ''}
         </div>
       </div>
     `;
@@ -1224,7 +1249,7 @@ export class HudController {
       const hpBadge = AZ.headgear.bonusHpFmt(spec.bonusHp);
       const hsBadge = AZ.headgear.hsProtectFmt(hsPct);
       const lockText = spec.unlockTitleId
-        ? `R${spec.unlockRank}+ və ya ${TITLES.find((t) => t.id === spec.unlockTitleId)?.nameAz ?? ''}`
+        ? `R${spec.unlockRank}+ or ${TITLES.find((t) => t.id === spec.unlockTitleId)?.nameAz ?? ''}`
         : AZ.headgear.lockedMayor;
       const metaText = unlocked
         ? compact
@@ -1294,15 +1319,15 @@ export class HudController {
         <span class="ds-skin-mini"><i style="background:${skin.swatchCss}"></i>${skin.nameAz}</span>
       </div>
       <div class="ds-loadout-strip">
-        <div class="active"><kbd>1/2/3/7</kbd><strong>${AZ.weapons[primary].name}</strong></div>
+        <div class="active"><kbd>1/2/3/8</kbd><strong>${AZ.weapons[primary].name}</strong></div>
         <div><kbd>4</kbd><span>${AZ.weapons.caxmaq.name}</span></div>
         <div><kbd>5</kbd><span>${AZ.weapons.qarmaq.name}</span></div>
         <div><kbd>6/G</kbd><span>${AZ.weapons.qumbara.name}</span></div>
       </div>
       <div class="ds-tac-row">
-        <label><span>Zireh</span><select id="ds-tac-armor">${armorOpts}</select></label>
-        <label><span>Patron</span><select id="ds-tac-ammo">${ammoOpts}</select></label>
-        <button type="button" id="ds-tac-qc" class="ds-qc-btn ${qcOn ? 'active' : ''}" ${qcUnlocked ? '' : 'disabled'} title="${qcUnlocked ? 'Q+Q Sürətli Dəyişmə (+28%)' : `R${QUICK_CHANGE_UNLOCK_RANK}-də açılır`}">Q+Q ${qcUnlocked ? (qcOn ? 'AÇIQ' : 'BAĞLI') : `R${QUICK_CHANGE_UNLOCK_RANK}`}</button>
+        <label><span>Armor</span><select id="ds-tac-armor">${armorOpts}</select></label>
+        <label><span>Ammo</span><select id="ds-tac-ammo">${ammoOpts}</select></label>
+        <button type="button" id="ds-tac-qc" class="ds-qc-btn ${qcOn ? 'active' : ''}" ${qcUnlocked ? '' : 'disabled'} title="${qcUnlocked ? 'Q+Q Quick-Change (+28%)' : `Unlocks at R${QUICK_CHANGE_UNLOCK_RANK}`}">Q+Q ${qcUnlocked ? (qcOn ? 'ON' : 'OFF') : `R${QUICK_CHANGE_UNLOCK_RANK}`}</button>
       </div>
       <div class="ds-lobby-headgear">
         <div class="ds-lobby-hg-head">
@@ -1407,6 +1432,18 @@ export class HudController {
     const clamped = Math.max(0, Math.min(1, intensity));
     const scale = this.settings.reduceFlash ? 0.45 : 1;
     this.damageFlash = Math.min(1, Math.max(this.damageFlash, clamped * scale));
+  }
+
+  public triggerHealFlash(intensity = 0.72): void {
+    const clamped = Math.max(0, Math.min(1, intensity));
+    const scale = this.settings.reduceFlash ? 0.4 : 1;
+    this.healFlash = Math.min(1, Math.max(this.healFlash, clamped * scale));
+  }
+
+  public showStatusToast(text: string): void {
+    this.hitToast.textContent = text;
+    this.hitToast.classList.remove('hidden', 'head', 'kill');
+    this.hitToastTimer = 1.25;
   }
 
   public triggerAdsMuzzleGlow(tintHex = '#ff9a38'): void {
@@ -1822,6 +1859,10 @@ export class HudController {
     if (this.damageFlash > 0) {
       this.damageFlash = Math.max(0, this.damageFlash - dt * 2.1);
     }
+    if (this.healFlash > 0) {
+      this.healFlash = Math.max(0, this.healFlash - dt * 1.9);
+    }
+    this.healVignette.style.opacity = (inActiveView && snap.alive ? this.healFlash : 0).toFixed(2);
     let vignetteOpacity = 0;
     if (inActiveView && snap.alive) {
       if (inMatch && hpRatio < 0.4) {
@@ -1914,6 +1955,16 @@ export class HudController {
 
     this.grenadeBadge.textContent = `${formatKeyCode(this.settings.keybinds.grenade)} · ${snap.grenades}`;
     this.grenadeBadge.classList.toggle('empty', snap.grenades <= 0);
+    const medkits = snap.medkitsRemaining ?? 0;
+    const medkitProg = snap.medkitProgress ?? 0;
+    const isHealing = medkitProg > 0 && inActiveView && snap.alive;
+    this.medkitBadge.innerHTML = `<kbd>7</kbd> ${AZ.hud.medkitLabel} · ${medkits}`;
+    this.medkitBadge.classList.toggle('empty', medkits <= 0 && !isHealing);
+    this.medkitBadge.classList.toggle('healing', isHealing);
+    this.medkitBar.classList.toggle('hidden', !isHealing);
+    if (isHealing) {
+      this.medkitBarFill.style.transform = `scaleX(${Math.max(0, Math.min(1, medkitProg))})`;
+    }
     this.zoomBadge.textContent = snap.isAds ? `${snap.activeZoom}×` : '';
     this.zoomBadge.classList.toggle('hidden', !snap.isAds);
 
@@ -1922,7 +1973,7 @@ export class HudController {
       this.reloadFill.style.transform = `scaleX(${Math.max(0, Math.min(1, snap.reloadProgress))})`;
     }
 
-    for (const id of ['qargi', 'leylek', 'burulgan', 'caxmaq', 'qarmaq', 'qumbara'] as const) {
+    for (const id of ['qargi', 'leylek', 'awm', 'burulgan', 'caxmaq', 'qarmaq', 'qumbara'] as const) {
       this.slotCards[id].classList.toggle('active', snap.weaponId === id);
     }
 
@@ -1956,7 +2007,7 @@ export class HudController {
       `<div><span>${AZ.debug.triangles}</span><strong>${d.triangles}</strong></div>`,
       `<div><span>${AZ.debug.position}</span><strong>${d.x.toFixed(1)}, ${d.y.toFixed(1)}, ${d.z.toFixed(1)}</strong></div>`,
       `<div><span>${AZ.debug.velocity}</span><strong>${d.speed.toFixed(2)} m/s</strong></div>`,
-      `<div><span>${AZ.debug.state}</span><strong>${d.stance} (${d.grounded ? 'yer' : 'hava'})</strong></div>`,
+      `<div><span>${AZ.debug.state}</span><strong>${d.stance} (${d.grounded ? 'ground' : 'air'})</strong></div>`,
       `<div><span>${AZ.debug.weapon}</span><strong>${AZ.weapons[d.weaponId].name}</strong></div>`,
       `<div><span>${AZ.debug.spread}</span><strong>${d.spreadDeg.toFixed(2)}°</strong></div>`,
       `<div><span>${AZ.debug.bots}</span><strong>${d.botsInfo}</strong></div>`,
@@ -2382,11 +2433,11 @@ export class HudController {
     ctx.font = 'bold 10px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ede8dc';
-    ctx.fillText('ŞİMAL · DUZ MEYDANI (60 m)', w * 0.5, toY(-18) + 3);
+    ctx.fillText('NORTH · SALT YARD (60 m)', w * 0.5, toY(-18) + 3);
     ctx.fillStyle = '#a6fff3';
-    ctx.fillText('MƏRKƏZ · KONVEYER ZALI (2 mərtəbə)', w * 0.5, toY(0) + 3);
+    ctx.fillText('CENTER · CONVEYOR HALL (2 floors)', w * 0.5, toY(0) + 3);
     ctx.fillStyle = '#ffd1c4';
-    ctx.fillText('CƏNUB · ANBAR DƏHLİZLƏRİ', w * 0.5, toY(18) + 3);
+    ctx.fillText('SOUTH · STORAGE CORRIDORS', w * 0.5, toY(18) + 3);
 
     // Outer frame
     ctx.strokeStyle = 'rgba(242, 182, 50, 0.55)';
@@ -2681,6 +2732,11 @@ export class HudController {
     return `
       <div class="ds-lowhp-vignette"></div>
       <div class="ds-damage-vignette">${renderDamageVignetteSvg()}</div>
+      <div class="ds-heal-vignette"></div>
+      <div class="ds-medkit-bar hidden">
+        <div class="ds-medkit-bar-label">${AZ.hud.medkitHealing}</div>
+        <div class="ds-medkit-bar-track"><div class="ds-medkit-bar-fill"></div></div>
+      </div>
       <div class="ds-dmg-arcs"></div>
       <div class="ds-ready-banner hidden">
         <span class="ds-rb-flare" aria-hidden="true">${renderReadyFlareSvg()}</span>
@@ -2881,7 +2937,8 @@ export class HudController {
           <div class="ds-slot" data-slot="caxmaq"><kbd>4</kbd> ${AZ.weapons.caxmaq.name}</div>
           <div class="ds-slot" data-slot="qarmaq"><kbd>5</kbd> ${AZ.weapons.qarmaq.name}</div>
           <div class="ds-slot" data-slot="qumbara"><kbd>6</kbd> ${AZ.weapons.qumbara.name}</div>
-          <div class="ds-slot" data-slot="awm"><kbd>7</kbd> ${AZ.weapons.awm.name}</div>
+          <div class="ds-medkit-badge" data-medkit-slot><kbd>7</kbd> ${AZ.hud.medkitLabel} · 3</div>
+          <div class="ds-slot" data-slot="awm"><kbd>8</kbd> ${AZ.weapons.awm.name}</div>
           <div class="ds-grenade-badge">G · 1</div>
         </div>
         <button type="button" class="ds-dual-toggle-btn hidden" title="${AZ.hud.dualToggleSingle}">${AZ.hud.dualToggleSingle}</button>
@@ -2972,7 +3029,7 @@ export class HudController {
                 </label>
                 <label class="ds-field">
                   <span>${AZ.lobby.squadTag}</span>
-                  <input id="ds-prof-squad" type="text" maxlength="6" value="${this.profile.squadTag ?? 'SAHİL'}" />
+                  <input id="ds-prof-squad" type="text" maxlength="6" value="${this.profile.squadTag ?? 'IRON'}" />
                 </label>
               </div>
             </div>
@@ -2981,7 +3038,7 @@ export class HudController {
             <div class="ds-panel-box ds-lobby-loadout"></div>
           </aside>
 
-          <!-- Right column: Hub Tabs (Otaq / Silahxana / Rütbələr / Ayarlar) -->
+          <!-- Right column: Hub Tabs (Room / Armory / Titles / Ranks / Settings) -->
           <div class="ds-lobby-main">
             <nav class="ds-hub-tabs">
               <button type="button" class="ds-hub-tab active" data-htab="room">${AZ.hubTabs.room}</button>
@@ -2998,7 +3055,7 @@ export class HudController {
               <div class="ds-room-plan-wrap">
                 <div class="ds-setup-head">
                   <h2>${AZ.roomPlanTitle}</h2>
-                  <span>70×50 m · 3 marşrut · 6 keçid</span>
+                  <span>70×50 m · 3 lanes · 6 links</span>
                 </div>
                 <canvas class="ds-room-plan" width="460" height="220"></canvas>
               </div>
@@ -3048,7 +3105,7 @@ export class HudController {
                 <button type="button" class="ds-armory-chip" data-armory-wpn="caxmaq"><kbd>4</kbd> ${AZ.weapons.caxmaq.name}</button>
                 <button type="button" class="ds-armory-chip" data-armory-wpn="qarmaq"><kbd>5</kbd> ${AZ.weapons.qarmaq.name}</button>
                 <button type="button" class="ds-armory-chip" data-armory-wpn="qumbara"><kbd>6</kbd> ${AZ.weapons.qumbara.name}</button>
-                <button type="button" class="ds-armory-chip" data-armory-wpn="awm"><kbd>7</kbd> ${AZ.weapons.awm.name}</button>
+                <button type="button" class="ds-armory-chip" data-armory-wpn="awm"><kbd>8</kbd> ${AZ.weapons.awm.name}</button>
               </div>
               <div class="ds-armory-stage">
                 <span class="ds-armory-hint">${AZ.armory.dragHint}</span>

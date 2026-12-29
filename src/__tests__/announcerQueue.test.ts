@@ -11,13 +11,13 @@ describe('AnnouncerQueue rules', () => {
       1000,
     );
 
-    queue.enqueue({ id: 'kill', text: 'Vuruldu!', voiceKey: 'vuruldu', priority: 10 }, 100);
+    queue.enqueue({ id: 'kill', text: 'Eliminated!', voiceKey: 'kill_1', priority: 10 }, 100);
     expect(played).toHaveLength(1);
     expect(played[0].latencyMs).toBeLessThan(100);
     expect(queue.getActive()?.id).toBe('kill');
 
     // Enqueue while active -> goes into pending queue instead of interrupting
-    queue.enqueue({ id: 'double', text: 'İkiqat!', voiceKey: 'ikiqat', priority: 60 }, 200);
+    queue.enqueue({ id: 'double', text: 'Double Kill!', voiceKey: 'double_kill', priority: 60 }, 200);
     expect(played).toHaveLength(1);
     expect(queue.getPending()).toHaveLength(1);
 
@@ -38,7 +38,7 @@ describe('AnnouncerQueue rules', () => {
 
     queue.enqueueBatch(
       [
-        { id: 'triple', text: 'Üçqat!', voiceKey: 'ucqat', priority: 72 },
+        { id: 'triple', text: 'Triple Kill!', voiceKey: 'triple_kill', priority: 72 },
         { id: 'headshot', text: 'Headshot!', voiceKey: 'headshot', priority: 100 },
       ],
       0,

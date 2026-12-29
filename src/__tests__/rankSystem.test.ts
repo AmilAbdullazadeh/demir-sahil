@@ -14,15 +14,15 @@ import {
 } from '../config/ranks';
 
 describe('51-Rank EXP progression system (0..50)', () => {
-  it('defines 51 ranks from 0 (Başlanğıc) to 50 (Marşal) with Mayor III at rank 33', () => {
+  it('defines 51 ranks from 0 (Trainee) to 50 (Marshal) with Major III at rank 33', () => {
     expect(MIN_RANK).toBe(0);
     expect(MAX_RANK).toBe(50);
     expect(TOTAL_RANKS).toBe(51);
-    expect(getRankMeta(0).title).toBe('Başlanğıc');
-    expect(getRankMeta(1).title).toBe('Əsgər I');
-    expect(getRankMeta(33).title).toBe('Mayor III');
-    expect(getRankMeta(46).title).toBe('Briqada Generalı');
-    expect(getRankMeta(50).title).toBe('Marşal');
+    expect(getRankMeta(0).title).toBe('Trainee');
+    expect(getRankMeta(1).title).toBe('Private I');
+    expect(getRankMeta(33).title).toBe('Major III');
+    expect(getRankMeta(46).title).toBe('Brigadier General');
+    expect(getRankMeta(50).title).toBe('Marshal');
   });
 
   it('matches exact cumulative and next-rank EXP milestones', () => {
@@ -52,13 +52,13 @@ describe('51-Rank EXP progression system (0..50)', () => {
 
     const starter = getRankProgress(DEFAULT_STARTING_XP);
     expect(starter.rankNumber).toBe(0);
-    expect(starter.title).toBe('Başlanğıc');
+    expect(starter.title).toBe('Trainee');
     expect(starter.xpNeededForNext).toBe(2_000);
     expect(starter.xpIntoRank).toBe(0);
 
     const mayor = getRankProgress(1_902_000);
     expect(mayor.rankNumber).toBe(33);
-    expect(mayor.title).toBe('Mayor III');
+    expect(mayor.title).toBe('Major III');
     expect(mayor.xpNeededForNext).toBe(241_000);
     expect(mayor.xpIntoRank).toBe(0);
 

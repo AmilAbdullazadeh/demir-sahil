@@ -814,17 +814,17 @@ export const DUZ_ZAVODU_MAP: MapDefinition = {
   ],
   targets: [
     // North sniper & penetration range
-    { id: 'target-north-25', label: 'Şimal · 25m', position: [-4, 0, -21.0], facingYaw: -Math.PI / 2, zone: 'north' },
-    { id: 'target-north-45', label: 'Şimal · 45m', position: [16, 0, -21.0], facingYaw: -Math.PI / 2, zone: 'north' },
-    { id: 'target-north-58', label: 'Snayper · 58m', position: [29, 3.0, -19.5], facingYaw: -Math.PI / 2, zone: 'north' },
-    { id: 'target-pierce-1', label: 'Dəlmə Cüt #1', position: [5.0, 0, -19.0], facingYaw: -Math.PI / 2, zone: 'north' },
-    { id: 'target-pierce-2', label: 'Dəlmə Cüt #2', position: [7.6, 0, -19.0], facingYaw: -Math.PI / 2, zone: 'north' },
-    { id: 'target-wallbang', label: 'Lövhə Arxası', position: [3.5, 0, -14.5], facingYaw: -Math.PI / 2, zone: 'north' },
+    { id: 'target-north-25', label: 'North · 25m', position: [-4, 0, -21.0], facingYaw: -Math.PI / 2, zone: 'north' },
+    { id: 'target-north-45', label: 'North · 45m', position: [16, 0, -21.0], facingYaw: -Math.PI / 2, zone: 'north' },
+    { id: 'target-north-58', label: 'Sniper · 58m', position: [29, 3.0, -19.5], facingYaw: -Math.PI / 2, zone: 'north' },
+    { id: 'target-pierce-1', label: 'Collateral Pair #1', position: [5.0, 0, -19.0], facingYaw: -Math.PI / 2, zone: 'north' },
+    { id: 'target-pierce-2', label: 'Collateral Pair #2', position: [7.6, 0, -19.0], facingYaw: -Math.PI / 2, zone: 'north' },
+    { id: 'target-wallbang', label: 'Behind Cover', position: [3.5, 0, -14.5], facingYaw: -Math.PI / 2, zone: 'north' },
 
     // Center conveyor hall (ground + upper mezzanine)
     {
       id: 'target-center-g1',
-      label: 'Konveyer · Hərəkətli',
+      label: 'Conveyor · Moving',
       position: [-2, 0, -7.2],
       facingYaw: -Math.PI / 2,
       patrolAxis: 'x',
@@ -832,13 +832,13 @@ export const DUZ_ZAVODU_MAP: MapDefinition = {
       patrolSpeed: 2.0,
       zone: 'center',
     },
-    { id: 'target-center-g2', label: 'Konveyer · Alt', position: [6, 0, 7.2], facingYaw: -Math.PI / 2, zone: 'center' },
-    { id: 'target-center-m1', label: 'Mərtəbə 2 · Şimal', position: [0, 3.4, -3.8], facingYaw: -Math.PI / 2, zone: 'center' },
-    { id: 'target-center-m2', label: 'Mərtəbə 2 · Cənub', position: [4, 3.4, 3.8], facingYaw: -Math.PI / 2, zone: 'center' },
+    { id: 'target-center-g2', label: 'Conveyor · Lower', position: [6, 0, 7.2], facingYaw: -Math.PI / 2, zone: 'center' },
+    { id: 'target-center-m1', label: 'Floor 2 · North', position: [0, 3.4, -3.8], facingYaw: -Math.PI / 2, zone: 'center' },
+    { id: 'target-center-m2', label: 'Floor 2 · South', position: [4, 3.4, 3.8], facingYaw: -Math.PI / 2, zone: 'center' },
 
     // South CQB corridors
-    { id: 'target-south-1', label: 'Anbar · Qərb', position: [-11, 0, 14.5], facingYaw: -Math.PI / 2, zone: 'south' },
-    { id: 'target-south-2', label: 'Anbar · Şərq', position: [11, 0, 21.0], facingYaw: -Math.PI / 2, zone: 'south' },
+    { id: 'target-south-1', label: 'Storage · West', position: [-11, 0, 14.5], facingYaw: -Math.PI / 2, zone: 'south' },
+    { id: 'target-south-2', label: 'Storage · East', position: [11, 0, 21.0], facingYaw: -Math.PI / 2, zone: 'south' },
   ],
 };
 

@@ -2158,6 +2158,7 @@ export class BotEntity {
         }
 
         // Hide decorative procedural body meshes ONLY; keep hitMeshes visible=true for Three.js Raycaster
+        // Expand invisible hitboxes to match full GLB operator silhouette (AYLA / TURAL / NƏRGİZ)
         for (const mesh of this.proceduralVisualMeshes) {
           mesh.visible = false;
         }
@@ -2165,6 +2166,10 @@ export class BotEntity {
           mat.colorWrite = false;
           mat.depthWrite = false;
         }
+        this.headMesh.scale.set(1.48, 1.48, 1.48);
+        this.torsoMesh.scale.set(1.38, 1.24, 1.32);
+        this.leftLeg.scale.set(1.35, 1.65, 1.35);
+        this.rightLeg.scale.set(1.35, 1.65, 1.35);
         for (const hm of this.hitMeshes) {
           hm.castShadow = false;
           hm.receiveShadow = false;

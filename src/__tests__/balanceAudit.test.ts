@@ -18,9 +18,10 @@ import { GRENADE_CONFIG, HITZONE_MULTIPLIERS, WEAPONS } from '../config/weapons'
 
 describe('Balance Audit — DƏMİR SAHİL Specification', () => {
   it('matches weapon damage, RPM, mag size, reload, zoom, and penetration specs', () => {
-    expect(WEAPONS.qargi.damage).toBe(26);
-    expect(WEAPONS.qargi.rpm).toBe(680);
+    expect(WEAPONS.qargi.damage).toBe(27);
+    expect(WEAPONS.qargi.rpm).toBe(640);
     expect(WEAPONS.qargi.magSize).toBe(30);
+    expect(WEAPONS.qargi.reserveAmmo).toBe(180);
     expect(WEAPONS.qargi.reloadTime).toBe(2.4);
     expect(WEAPONS.qargi.zoomLevels).toEqual([1.5]);
     expect(WEAPONS.qargi.accurateShotCount).toBe(5);
@@ -29,30 +30,33 @@ describe('Balance Audit — DƏMİR SAHİL Specification', () => {
     expect(WEAPONS.leylek.damage).toBe(120);
     expect(WEAPONS.leylek.rpm).toBe(40);
     expect(WEAPONS.leylek.magSize).toBe(5);
+    expect(WEAPONS.leylek.reserveAmmo).toBe(35);
     expect(WEAPONS.leylek.reloadTime).toBe(3.4);
     expect(WEAPONS.leylek.zoomLevels).toEqual([4, 8]);
-    expect(WEAPONS.leylek.holdBreath?.maxDuration).toBe(3.0);
+    expect(WEAPONS.leylek.holdBreath?.maxDuration).toBe(6.0);
     expect(WEAPONS.leylek.penetration).toEqual({
       maxWalls: 1,
       maxTargets: 1,
       damageMultiplier: 0.85,
     });
 
-    expect(WEAPONS.caxmaq.damage).toBe(28);
-    expect(WEAPONS.caxmaq.rpm).toBe(360);
-    expect(WEAPONS.caxmaq.magSize).toBe(12);
+    expect(WEAPONS.caxmaq.damage).toBe(26);
+    expect(WEAPONS.caxmaq.rpm).toBe(380);
+    expect(WEAPONS.caxmaq.magSize).toBe(17);
+    expect(WEAPONS.caxmaq.reserveAmmo).toBe(85);
     expect(WEAPONS.caxmaq.reloadTime).toBe(1.5);
 
     expect(WEAPONS.qarmaq.damage).toBe(55);
     expect(WEAPONS.qarmaq.backstabDamage).toBe(100);
 
-    expect(WEAPONS.burulgan.damage).toBe(21);
-    expect(WEAPONS.burulgan.rpm).toBe(1080);
-    expect(WEAPONS.burulgan.magSize).toBe(33);
+    expect(WEAPONS.burulgan.damage).toBe(22);
+    expect(WEAPONS.burulgan.rpm).toBe(780);
+    expect(WEAPONS.burulgan.magSize).toBe(35);
+    expect(WEAPONS.burulgan.reserveAmmo).toBe(210);
     expect(WEAPONS.burulgan.reloadTime).toBe(1.9);
     expect(WEAPONS.burulgan.zoomLevels).toEqual([1.25]);
     expect(WEAPONS.burulgan.accurateShotCount).toBe(7);
-    expect(WEAPONS.burulgan.recoilPattern.length).toBe(33);
+    expect(WEAPONS.burulgan.recoilPattern.length).toBe(35);
 
     expect(GRENADE_CONFIG.maxDamage).toBe(110);
     expect(GRENADE_CONFIG.radius).toBe(5.0);

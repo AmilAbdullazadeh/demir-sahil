@@ -27,9 +27,9 @@ describe('Ballistics resolution', () => {
       fallback,
     );
 
-    expect(headHit.targetHits[0].damage).toBe(104); // 26 * 4.0
-    expect(bodyHit.targetHits[0].damage).toBe(26); // 26 * 1.0
-    expect(legHit.targetHits[0].damage).toBe(18.7); // 26 * 0.72 rounded to 0.1
+    expect(headHit.targetHits[0].damage).toBe(108); // 27 * 4.0
+    expect(bodyHit.targetHits[0].damage).toBe(27); // 27 * 1.0
+    expect(legHit.targetHits[0].damage).toBe(19.4); // 27 * 0.72 rounded to 0.1
   });
 
   it('stops QARGI on a thin penetrable wall and on the first target', () => {

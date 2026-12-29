@@ -27,8 +27,8 @@ export interface ArmorTierSpec {
 export const ARMOR_TIERS: readonly ArmorTierSpec[] = [
   {
     id: 'standard',
-    nameAz: 'Standart (100 CAN)',
-    descAz: 'Zireh x1.00',
+    nameAz: 'Standard (100 HP)',
+    descAz: 'Armor ×1.00',
     unlockRank: 0,
     baseHp: 100,
     bonusHp: 0,
@@ -36,8 +36,8 @@ export const ARMOR_TIERS: readonly ArmorTierSpec[] = [
   },
   {
     id: 'reinforced_120',
-    nameAz: 'Gücləndirilmiş (120 CAN)',
-    descAz: '+20 CAN · Zireh x0.96',
+    nameAz: 'Reinforced (120 HP)',
+    descAz: '+20 HP · Armor ×0.96',
     unlockRank: 12,
     baseHp: 120,
     bonusHp: 20,
@@ -45,8 +45,8 @@ export const ARMOR_TIERS: readonly ArmorTierSpec[] = [
   },
   {
     id: 'heavy_vest_132',
-    nameAz: 'Ağır Jilet (132 CAN)',
-    descAz: '+32 CAN · Zireh x0.92',
+    nameAz: 'Heavy Vest (132 HP)',
+    descAz: '+32 HP · Armor ×0.92',
     unlockRank: 21,
     baseHp: 132,
     bonusHp: 32,
@@ -76,8 +76,8 @@ export interface AmmoTypeSpec {
 export const AMMO_TYPES: readonly AmmoTypeSpec[] = [
   {
     id: 'fmj',
-    nameAz: 'Standart (FMJ)',
-    descAz: 'Zərər x1.00 · Dəqiqlik 100%',
+    nameAz: 'Standard (FMJ)',
+    descAz: 'Damage ×1.00 · Accuracy 100%',
     unlockRank: 0,
     damageMult: 1.0,
     spreadMult: 1.0,
@@ -85,7 +85,7 @@ export const AMMO_TYPES: readonly AmmoTypeSpec[] = [
   {
     id: 'hollow_point',
     nameAz: 'Hollow Point (+12%)',
-    descAz: 'Zərər +12% · Dəqiqlik -18%',
+    descAz: 'Damage +12% · Accuracy -18%',
     unlockRank: 8,
     damageMult: 1.12,
     spreadMult: 1.18,
@@ -127,10 +127,10 @@ export interface TitleSpec {
 }
 
 export const TITLE_BRANCH_NAMES: Record<TitleBranch, string> = {
-  assault: 'Hücum (Assault)',
-  recon: 'Kəşfiyyat (SMG)',
-  sniper: 'Snayper (Sniper)',
-  support: 'Dəstək (Support)',
+  assault: 'Assault',
+  recon: 'Recon (SMG)',
+  sniper: 'Sniper',
+  support: 'Support',
 };
 
 export const TITLES: readonly TitleSpec[] = [
@@ -139,9 +139,9 @@ export const TITLES: readonly TitleSpec[] = [
     id: 'assault_1',
     branch: 'assault',
     tier: 1,
-    nameAz: 'Hücumçu I',
-    buffTextAz: 'Atış +4%, Təpmə -5%',
-    debuffTextAz: 'İlk güllə +8%',
+    nameAz: 'Assaulter I',
+    buffTextAz: 'Fire Rate +4%, Recoil -5%',
+    debuffTextAz: 'First Shot +8%',
     unlockRank: 8,
     costRibbons: 2,
     costMedals: 0,
@@ -154,9 +154,9 @@ export const TITLES: readonly TitleSpec[] = [
     id: 'assault_2',
     branch: 'assault',
     tier: 2,
-    nameAz: 'Hücumçu II',
-    buffTextAz: 'Atış +7%, Təpmə -10%',
-    debuffTextAz: 'Hərəkət -3%',
+    nameAz: 'Assaulter II',
+    buffTextAz: 'Fire Rate +7%, Recoil -10%',
+    debuffTextAz: 'Move Speed -3%',
     unlockRank: 12,
     costRibbons: 4,
     costMedals: 1,
@@ -170,9 +170,9 @@ export const TITLES: readonly TitleSpec[] = [
     id: 'assault_3',
     branch: 'assault',
     tier: 3,
-    nameAz: 'Hücum Ustası',
-    buffTextAz: 'Atış +10%, Təpmə -15% · Qırmızı Bere',
-    debuffTextAz: 'Hərəkət -5%',
+    nameAz: 'Assault Master',
+    buffTextAz: 'Fire Rate +10%, Recoil -15% · Red Beret',
+    debuffTextAz: 'Move Speed -5%',
     unlockRank: 17,
     costRibbons: 6,
     costMedals: 2,
@@ -188,9 +188,9 @@ export const TITLES: readonly TitleSpec[] = [
     id: 'recon_1',
     branch: 'recon',
     tier: 1,
-    nameAz: 'Kəşfiyyatçı I',
-    buffTextAz: 'Sürət +4% · ARI kilidi açılır',
-    debuffTextAz: 'Təpmə +5%',
+    nameAz: 'Scout I',
+    buffTextAz: 'Speed +4% · Unlocks KRISS S.V',
+    debuffTextAz: 'Recoil +5%',
     unlockRank: 8,
     costRibbons: 2,
     costMedals: 0,
@@ -203,9 +203,9 @@ export const TITLES: readonly TitleSpec[] = [
     id: 'recon_2',
     branch: 'recon',
     tier: 2,
-    nameAz: 'Kəşfiyyatçı II',
-    buffTextAz: 'Sürət +7%, Switch +10%',
-    debuffTextAz: 'Uzaq zərər -4%',
+    nameAz: 'Scout II',
+    buffTextAz: 'Speed +7%, Switch +10%',
+    debuffTextAz: 'Range Damage -4%',
     unlockRank: 12,
     costRibbons: 4,
     costMedals: 1,
@@ -219,9 +219,9 @@ export const TITLES: readonly TitleSpec[] = [
     id: 'recon_3',
     branch: 'recon',
     tier: 3,
-    nameAz: 'Kəşfiyyat Ustası',
-    buffTextAz: 'Sürət +10%, Switch +16% · Mavi Bere',
-    debuffTextAz: 'Təpmə +8%',
+    nameAz: 'Recon Master',
+    buffTextAz: 'Speed +10%, Switch +16% · Blue Beret',
+    debuffTextAz: 'Recoil +8%',
     unlockRank: 17,
     costRibbons: 6,
     costMedals: 2,
@@ -237,9 +237,9 @@ export const TITLES: readonly TitleSpec[] = [
     id: 'sniper_1',
     branch: 'sniper',
     tier: 1,
-    nameAz: 'Nişançı I',
-    buffTextAz: 'Uzaq zərər +6%, İlk güllə -12%',
-    debuffTextAz: 'Atış -4%',
+    nameAz: 'Marksman I',
+    buffTextAz: 'Range Damage +6%, First Shot -12%',
+    debuffTextAz: 'Fire Rate -4%',
     unlockRank: 8,
     costRibbons: 2,
     costMedals: 0,
@@ -252,9 +252,9 @@ export const TITLES: readonly TitleSpec[] = [
     id: 'sniper_2',
     branch: 'sniper',
     tier: 2,
-    nameAz: 'Nişançı II',
-    buffTextAz: 'Uzaq zərər +10%, İlk güllə -20% · AWM kilidi',
-    debuffTextAz: 'Hərəkət -4%',
+    nameAz: 'Marksman II',
+    buffTextAz: 'Range Damage +10%, First Shot -20% · Unlocks AWM',
+    debuffTextAz: 'Move Speed -4%',
     unlockRank: 17,
     costRibbons: 4,
     costMedals: 1,
@@ -269,9 +269,9 @@ export const TITLES: readonly TitleSpec[] = [
     id: 'sniper_3',
     branch: 'sniper',
     tier: 3,
-    nameAz: 'Snayper Ustası',
-    buffTextAz: 'Uzaq zərər +15%, Q+Q +14% · Sarı Bere & LEYLƏK',
-    debuffTextAz: 'Atış -6%',
+    nameAz: 'Sniper Master',
+    buffTextAz: 'Range Damage +15%, Q+Q +14% · Yellow Beret & M200',
+    debuffTextAz: 'Fire Rate -6%',
     unlockRank: 26,
     costRibbons: 6,
     costMedals: 2,
@@ -288,9 +288,9 @@ export const TITLES: readonly TitleSpec[] = [
     id: 'support_1',
     branch: 'support',
     tier: 1,
-    nameAz: 'Dəstək I',
-    buffTextAz: 'Reload +8%, Qumbara məsafə +12%',
-    debuffTextAz: 'İlk güllə +5%',
+    nameAz: 'Support I',
+    buffTextAz: 'Reload +8%, Throw Range +12%',
+    debuffTextAz: 'First Shot +5%',
     unlockRank: 8,
     costRibbons: 2,
     costMedals: 0,
@@ -303,9 +303,9 @@ export const TITLES: readonly TitleSpec[] = [
     id: 'support_2',
     branch: 'support',
     tier: 2,
-    nameAz: 'Dəstək II',
-    buffTextAz: 'Reload +14%, Qumbara radius +10%',
-    debuffTextAz: 'Hərəkət -3%',
+    nameAz: 'Support II',
+    buffTextAz: 'Reload +14%, Blast Radius +10%',
+    debuffTextAz: 'Move Speed -3%',
     unlockRank: 12,
     costRibbons: 4,
     costMedals: 1,
@@ -319,9 +319,9 @@ export const TITLES: readonly TitleSpec[] = [
     id: 'support_3',
     branch: 'support',
     tier: 3,
-    nameAz: 'Dəstək Ustası',
-    buffTextAz: 'Reload +20%, Qumbara radius +18%',
-    debuffTextAz: 'Hərəkət -5%',
+    nameAz: 'Support Master',
+    buffTextAz: 'Reload +20%, Blast Radius +18%',
+    debuffTextAz: 'Move Speed -5%',
     unlockRank: 17,
     costRibbons: 6,
     costMedals: 2,
@@ -357,58 +357,58 @@ export interface MissionCardSpec {
 export const MISSION_CARDS: readonly MissionCardSpec[] = [
   {
     id: 'card_assault',
-    nameAz: 'Hücum Missiya Kartı',
+    nameAz: 'Assault Mission Card',
     rewardPoints: 450,
     rewardXp: 2500,
     rewardMedals: 1,
     rewardMasterMedals: 0,
     tasks: [
-      { id: 'assault_kills', labelAz: '5 düşmən öldür', target: 5, kind: 'kill' },
-      { id: 'assault_hs', labelAz: '2 headshot vur', target: 2, kind: 'headshot' },
-      { id: 'assault_melee', labelAz: '1 bıçaq (QARMAQ) kill', target: 1, kind: 'melee_kill' },
-      { id: 'assault_win', labelAz: '1 matç qazan', target: 1, kind: 'match_win' },
+      { id: 'assault_kills', labelAz: 'Eliminate 5 enemies', target: 5, kind: 'kill' },
+      { id: 'assault_hs', labelAz: 'Score 2 headshots', target: 2, kind: 'headshot' },
+      { id: 'assault_melee', labelAz: '1 Kukri melee kill', target: 1, kind: 'melee_kill' },
+      { id: 'assault_win', labelAz: 'Win 1 match', target: 1, kind: 'match_win' },
     ],
   },
   {
     id: 'card_recon',
-    nameAz: 'Kəşfiyyat Missiya Kartı',
+    nameAz: 'Recon Mission Card',
     rewardPoints: 500,
     rewardXp: 2800,
     rewardMedals: 1,
     rewardMasterMedals: 0,
     tasks: [
-      { id: 'recon_kills', labelAz: '8 düşmən öldür', target: 8, kind: 'kill' },
-      { id: 'recon_hs', labelAz: '3 headshot vur', target: 3, kind: 'headshot' },
-      { id: 'recon_melee', labelAz: '2 bıçaq kill', target: 2, kind: 'melee_kill' },
-      { id: 'recon_win', labelAz: '1 matç qazan', target: 1, kind: 'match_win' },
+      { id: 'recon_kills', labelAz: 'Eliminate 8 enemies', target: 8, kind: 'kill' },
+      { id: 'recon_hs', labelAz: 'Score 3 headshots', target: 3, kind: 'headshot' },
+      { id: 'recon_melee', labelAz: '2 melee kills', target: 2, kind: 'melee_kill' },
+      { id: 'recon_win', labelAz: 'Win 1 match', target: 1, kind: 'match_win' },
     ],
   },
   {
     id: 'card_sniper',
-    nameAz: 'Snayper Missiya Kartı',
+    nameAz: 'Sniper Mission Card',
     rewardPoints: 650,
     rewardXp: 3500,
     rewardMedals: 1,
     rewardMasterMedals: 1,
     tasks: [
-      { id: 'sniper_k', labelAz: '5 snayper kill (AWM / LEYLƏK)', target: 5, kind: 'sniper_kill' },
-      { id: 'sniper_hs', labelAz: '3 headshot vur', target: 3, kind: 'headshot' },
-      { id: 'sniper_total', labelAz: '10 düşmən öldür', target: 10, kind: 'kill' },
-      { id: 'sniper_win', labelAz: '1 matç qazan', target: 1, kind: 'match_win' },
+      { id: 'sniper_k', labelAz: '5 sniper kills (AWM / M200)', target: 5, kind: 'sniper_kill' },
+      { id: 'sniper_hs', labelAz: 'Score 3 headshots', target: 3, kind: 'headshot' },
+      { id: 'sniper_total', labelAz: 'Eliminate 10 enemies', target: 10, kind: 'kill' },
+      { id: 'sniper_win', labelAz: 'Win 1 match', target: 1, kind: 'match_win' },
     ],
   },
   {
     id: 'card_support',
-    nameAz: 'Dəstək Missiya Kartı',
+    nameAz: 'Support Mission Card',
     rewardPoints: 600,
     rewardXp: 3200,
     rewardMedals: 1,
     rewardMasterMedals: 1,
     tasks: [
-      { id: 'support_g', labelAz: '2 qumbara kill', target: 2, kind: 'grenade_kill' },
-      { id: 'support_k', labelAz: '6 düşmən öldür', target: 6, kind: 'kill' },
-      { id: 'support_hs', labelAz: '2 headshot vur', target: 2, kind: 'headshot' },
-      { id: 'support_win', labelAz: '1 matç qazan', target: 1, kind: 'match_win' },
+      { id: 'support_g', labelAz: '2 grenade kills', target: 2, kind: 'grenade_kill' },
+      { id: 'support_k', labelAz: 'Eliminate 6 enemies', target: 6, kind: 'kill' },
+      { id: 'support_hs', labelAz: 'Score 2 headshots', target: 2, kind: 'headshot' },
+      { id: 'support_win', labelAz: 'Win 1 match', target: 1, kind: 'match_win' },
     ],
   },
 ] as const;
@@ -435,26 +435,26 @@ export function getWeaponUnlockInfo(
     case 'caxmaq':
     case 'qarmaq':
     case 'qumbara':
-      return { unlocked: true, requirementAz: 'Standart (R0)' };
+      return { unlocked: true, requirementAz: 'Standard (R0)' };
     case 'burulgan': {
       const ok = rankNumber >= 12 || (rankNumber >= 8 && unlockedTitles.includes('recon_1'));
       return {
         unlocked: ok,
-        requirementAz: ok ? 'Açıq' : 'R12 və ya R8 + Kəşfiyyatçı I',
+        requirementAz: ok ? 'Unlocked' : 'R12 or R8 + Scout I',
       };
     }
     case 'awm': {
       const ok = rankNumber >= 26 || (rankNumber >= 17 && unlockedTitles.includes('sniper_2'));
       return {
         unlocked: ok,
-        requirementAz: ok ? 'Açıq' : 'R26 (Kapitan I) və ya R17 + Nişançı II',
+        requirementAz: ok ? 'Unlocked' : 'R26 (Captain I) or R17 + Marksman II',
       };
     }
     case 'leylek': {
       const ok = rankNumber >= 31 || (rankNumber >= 26 && unlockedTitles.includes('sniper_3'));
       return {
         unlocked: ok,
-        requirementAz: ok ? 'Açıq' : 'R31 (Mayor I) və ya R26 + Snayper Ustası',
+        requirementAz: ok ? 'Unlocked' : 'R31 (Major I) or R26 + Sniper Master',
       };
     }
   }
@@ -467,24 +467,24 @@ export function canUnlockTitle(
 ): { ok: boolean; reasonAz: string } {
   const spec = TITLE_BY_ID[titleId];
   const unlocked = profile.unlockedTitles ?? [];
-  if (unlocked.includes(titleId)) return { ok: false, reasonAz: 'Artıq açıqdır' };
-  if (rankNumber < spec.unlockRank) return { ok: false, reasonAz: `R${spec.unlockRank} tələb olunur` };
+  if (unlocked.includes(titleId)) return { ok: false, reasonAz: 'Already unlocked' };
+  if (rankNumber < spec.unlockRank) return { ok: false, reasonAz: `Requires R${spec.unlockRank}` };
   if (spec.prerequisiteTitleId && !unlocked.includes(spec.prerequisiteTitleId)) {
     return {
       ok: false,
-      reasonAz: `Əvvəlcə ${TITLE_BY_ID[spec.prerequisiteTitleId].nameAz} açılmalıdır`,
+      reasonAz: `Unlock ${TITLE_BY_ID[spec.prerequisiteTitleId].nameAz} first`,
     };
   }
   if ((profile.ribbons ?? 0) < spec.costRibbons) {
-    return { ok: false, reasonAz: `${spec.costRibbons} Lent lazımdır` };
+    return { ok: false, reasonAz: `Requires ${spec.costRibbons} Ribbons` };
   }
   if ((profile.medals ?? 0) < spec.costMedals) {
-    return { ok: false, reasonAz: `${spec.costMedals} Medal lazımdır` };
+    return { ok: false, reasonAz: `Requires ${spec.costMedals} Medals` };
   }
   if ((profile.masterMedals ?? 0) < spec.costMasterMedals) {
-    return { ok: false, reasonAz: `${spec.costMasterMedals} Usta Medalı lazımdır` };
+    return { ok: false, reasonAz: `Requires ${spec.costMasterMedals} Master Medals` };
   }
-  return { ok: true, reasonAz: 'Açmağa hazırdır' };
+  return { ok: true, reasonAz: 'Ready to unlock' };
 }
 
 export function unlockTitleInProfile(
@@ -516,17 +516,17 @@ export function toggleEquipTitleInProfile(
     return { ok: true };
   }
   if (!unlocked.includes(titleId)) {
-    return { ok: false, reasonAz: 'Əvvəlcə titulu açın' };
+    return { ok: false, reasonAz: 'Unlock this title first' };
   }
   const slots = getUnlockedTitleSlots(rankNumber);
   if (slots === 0) {
-    return { ok: false, reasonAz: 'Titul slotu R8-də açılır' };
+    return { ok: false, reasonAz: 'Title slots unlock at R8' };
   }
   const branch = TITLE_BY_ID[titleId].branch;
   // Max 1 title per branch: replace same branch automatically
   const filtered = equipped.filter((id) => TITLE_BY_ID[id as TitleId]?.branch !== branch);
   if (filtered.length >= slots) {
-    return { ok: false, reasonAz: `Maksimum ${slots} slot aktivdir` };
+    return { ok: false, reasonAz: `Maximum ${slots} active slots` };
   }
   filtered.push(titleId);
   profile.equippedTitles = filtered;

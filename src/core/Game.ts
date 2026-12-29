@@ -63,11 +63,13 @@ import {
   MAX_RANK,
 } from '../config/ranks';
 import {
+  activateFourStarGeneral,
   computeChannelGain,
   hydratePersistentProfile,
   loadProfile,
   loadSettings,
   resetCareerProfile,
+  restoreSavedCareer,
   saveProfile,
   saveSettings,
   type PlayerProfile,
@@ -102,7 +104,7 @@ const POLIQON_SLOT_BY_KEY: Readonly<Record<string, WeaponId>> = {
   Digit4: 'caxmaq',
   Digit5: 'qarmaq',
   Digit6: 'qumbara',
-  Digit7: 'awm',
+  Digit8: 'awm',
 };
 
 /**
@@ -157,6 +159,11 @@ export class Game {
   private poliqonTargets: { bot: BotEntity; home: readonly [number, number, number]; respawn: number }[] = [];
   private poliqonHitMeshes: THREE.Mesh[] = [];
   private poliqonGrenadeRefill = 0;
+  private medkitsRemaining = 3;
+  private readonly medkitMaxPerLife = 3;
+  private medkitHealTimer = 0;
+  private readonly medkitHealDuration = 1.15;
+  private readonly medkitHealPct = 0.40;
   private poliqonDemoStars: { id: number; variant: StarVariant; effect: StarEffect }[] = [];
   private poliqonDemoNextStarId = 1;
   private poliqonDemoStreak = 0;
@@ -462,6 +469,31 @@ export class Game {
           this.sound.unlock(this.settings);
           this.selectCharacter(id);
         },
+        onToggleGeneralBoost: () => {
+          this.sound.unlock(this.settings);
+          this.announcer.unlock();
+          this.profile = this.profile.generalBoostActive
+            ? restoreSavedCareer(this.profile)
+            : activateFourStarGeneral(this.profile);
+          const rankNum = getRankProgress(this.profile.totalXp).rankNumber;
+          const gear = resolveEquippedHeadgear(
+            this.profile.selectedHeadgearId,
+            rankNum,
+            this.profile.unlockedTitles,
+          );
+          const skin = getSkinById(this.profile.selectedSkinId);
+          this.match.setPlayerRank(rankNum);
+          this.match.setPlayerHeadgear(gear);
+          this.syncCombatModifiers();
+          this.viewmodel?.applySkin(skin);
+          this.heroShowcase?.setSkin(skin);
+          this.heroShowcase?.setHeadgear(gear.id);
+          this.lobbyHero?.setSkin(skin);
+          this.lobbyHero?.setHeadgear(gear.id);
+          this.playerAvatar?.setSkin(skin);
+          this.playerAvatar?.setHeadgear(gear.id);
+          this.hud.refreshProfileUi(this.profile);
+        },
         onResetCareer: () => {
           this.sound.unlock(this.settings);
           this.profile = resetCareerProfile(this.profile);
@@ -559,6 +591,11 @@ export class Game {
           return;
         }
         if (!this.poliqonActive) return;
+        if (code === 'Digit7') {
+          this.sound.unlock(this.settings);
+          this.triggerMedkitHeal();
+          return;
+        }
         const weaponId = POLIQON_SLOT_BY_KEY[code];
         if (weaponId) {
           this.selectPoliqonWeapon(weaponId);
@@ -605,7 +642,7 @@ export class Game {
         NavMeshManager.create(DUZ_ZAVODU_MAP.blocks),
       ]);
     } catch (err) {
-      this.hud.setLoadError(`Yükləmə xətası: ${err instanceof Error ? err.message : String(err)}`);
+      this.hud.setLoadError(`Load error: ${err instanceof Error ? err.message : String(err)}`);
       throw err;
     }
     if (this.disposed) {
@@ -1121,6 +1158,8 @@ export class Game {
     this.playerDeathAnimTime = 0;
     this.shotFovKick = 0;
     this.sprintFovBoost = 0;
+    this.medkitsRemaining = this.medkitMaxPerLife;
+    this.medkitHealTimer = 0;
     this.weapons.resetForRespawn(resolvedPrimary);
     this.viewmodel?.setBurulganDual(false);
     this.hud.setBurulganDual(false);
@@ -1133,7 +1172,7 @@ export class Game {
     this.announcer.announceOne({
       id: 'ready_for_war',
       text: AZ.match.readyForWar,
-      voiceKey: 'doyuse_hazir',
+      voiceKey: 'ready_for_war',
       priority: 110,
     });
   }
@@ -1177,6 +1216,8 @@ export class Game {
     this.poliqonDemoStreak = 0;
     this.poliqonDemoGrand = 0;
     this.poliqonGrenadeRefill = 0;
+    this.medkitsRemaining = this.medkitMaxPerLife;
+    this.medkitHealTimer = 0;
 
     this.match.setPlayerHeadgear(this.getEquippedHeadgear());
     if (this.lobbyHero) this.lobbyHero.root.visible = false;
@@ -1210,12 +1251,12 @@ export class Game {
     this.clearPoliqonTargets();
     if (!this.lobbyAssets) return;
     const spots: readonly { id: string; name: string; pos: readonly [number, number, number]; role: 'assault' | 'sniper' }[] = [
-      { id: 'pt-1', name: 'HƏDƏF-1', pos: [-15.5, 0, -18.0], role: 'assault' },
-      { id: 'pt-2', name: 'HƏDƏF-2', pos: [-6.5, 0, -21.0], role: 'assault' },
-      { id: 'pt-3', name: 'HƏDƏF-3', pos: [-6.5, 0, -15.0], role: 'assault' },
-      { id: 'pt-4', name: 'HƏDƏF-4', pos: [2.8, 0, -18.0], role: 'assault' },
-      { id: 'pt-5', name: 'HƏDƏF-5', pos: [6.2, 0, -18.0], role: 'assault' },
-      { id: 'pt-6', name: 'SNAYPER-6', pos: [19.5, 0, -18.0], role: 'sniper' },
+      { id: 'pt-1', name: 'TARGET-1', pos: [-15.5, 0, -18.0], role: 'assault' },
+      { id: 'pt-2', name: 'TARGET-2', pos: [-6.5, 0, -21.0], role: 'assault' },
+      { id: 'pt-3', name: 'TARGET-3', pos: [-6.5, 0, -15.0], role: 'assault' },
+      { id: 'pt-4', name: 'TARGET-4', pos: [2.8, 0, -18.0], role: 'assault' },
+      { id: 'pt-5', name: 'TARGET-5', pos: [6.2, 0, -18.0], role: 'assault' },
+      { id: 'pt-6', name: 'SNIPER-6', pos: [19.5, 0, -18.0], role: 'sniper' },
     ];
     for (let idx = 0; idx < spots.length; idx++) {
       const s = spots[idx];
@@ -1312,6 +1353,50 @@ export class Game {
       this.sound.playQuickSwitchClick();
       this.sound.playWeaponDraw(weaponId);
       this.syncPlayerAvatarWeapon();
+    }
+  }
+
+  private triggerMedkitHeal(): void {
+    const inMatchOrPoliqon = this.poliqonActive || this.match.getPhase() === 'playing';
+    const pState = this.match.getPlayerState();
+    if (!inMatchOrPoliqon || (!this.poliqonActive && !pState.alive)) return;
+    if (this.medkitHealTimer > 0) return;
+    if (this.medkitsRemaining <= 0) {
+      this.hud.showStatusToast(AZ.hud.medkitEmpty);
+      this.sound.playEmptyClick();
+      return;
+    }
+    if (!this.poliqonActive && pState.hp >= pState.maxHp) {
+      this.hud.showStatusToast(AZ.hud.medkitFull);
+      return;
+    }
+    this.medkitHealTimer = this.medkitHealDuration;
+    this.sound.playQuickSwitchClick();
+  }
+
+  private updateMedkitTimer(dt: number): void {
+    if (this.medkitHealTimer <= 0) return;
+    this.medkitHealTimer -= dt;
+    if (this.medkitHealTimer > 0) return;
+
+    this.medkitHealTimer = 0;
+    if (this.medkitsRemaining <= 0) return;
+
+    if (this.poliqonActive) {
+      this.medkitsRemaining -= 1;
+      const demoHealed = Math.round(this.match.getPlayerState().maxHp * this.medkitHealPct);
+      this.sound.playHitTick(false, false);
+      this.hud.triggerHealFlash(0.68);
+      this.hud.showStatusToast(AZ.hud.medkitHealedFmt(demoHealed));
+      return;
+    }
+
+    const res = this.match.healPlayerPercent(this.medkitHealPct);
+    if (res.healed > 0) {
+      this.medkitsRemaining -= 1;
+      this.sound.playHitTick(false, false);
+      this.hud.triggerHealFlash(0.75);
+      this.hud.showStatusToast(AZ.hud.medkitHealedFmt(res.healed));
     }
   }
 
@@ -1687,7 +1772,7 @@ export class Game {
       this.announcer.announceOne({
         id: 'match_win',
         text: AZ.match.winnersStamp,
-        voiceKey: 'qalibler',
+        voiceKey: 'victory',
         priority: 110,
       });
     } else if (outcome === 'bravo') {
@@ -1695,7 +1780,7 @@ export class Game {
       this.announcer.announceOne({
         id: 'match_loss',
         text: AZ.match.losersStamp,
-        voiceKey: 'meglubiyyet',
+        voiceKey: 'defeat',
         priority: 110,
       });
     } else {
@@ -1703,7 +1788,7 @@ export class Game {
       this.announcer.announceOne({
         id: 'match_draw',
         text: AZ.match.drawStamp,
-        voiceKey: 'beraber',
+        voiceKey: 'draw',
         priority: 110,
       });
     }
@@ -1794,6 +1879,7 @@ export class Game {
             grounded: true,
           });
         }
+        this.updateMedkitTimer(frameDt);
         // Respawn knocked-down Poliqon targets smoothly
         for (const entry of this.poliqonTargets) {
           if (!entry.bot.alive) {
@@ -1846,6 +1932,7 @@ export class Game {
               this.accumulator -= fixedDt;
             }
             this.updateFootstepsAndHeartbeat(frameDt, pState.hp);
+            this.updateMedkitTimer(frameDt);
           }
 
           this.botManager.update(frameDt, {
@@ -2244,6 +2331,8 @@ export class Game {
     this.playerDeathAnimTime = 0;
     this.shotFovKick = 0;
     this.sprintFovBoost = 0;
+    this.medkitsRemaining = this.medkitMaxPerLife;
+    this.medkitHealTimer = 0;
     this.match.respawnPlayer();
     this.weapons.resetForRespawn(this.match.getSetup().primaryWeapon);
     this.viewmodel?.setBurulganDual(false);
@@ -2265,7 +2354,8 @@ export class Game {
     if (this.input.consumeKeyPress('Digit4')) this.switchWeaponSlot('caxmaq');
     if (this.input.consumeKeyPress('Digit5')) this.switchWeaponSlot('qarmaq');
     if (this.input.consumeKeyPress('Digit6')) this.switchWeaponSlot('qumbara');
-    if (this.input.consumeKeyPress('Digit7')) this.switchWeaponSlot('awm');
+    if (this.input.consumeKeyPress('Digit7')) this.triggerMedkitHeal();
+    if (this.input.consumeKeyPress('Digit8')) this.switchWeaponSlot('awm');
     if (this.input.consumeKeyPress(kb.lastWeapon) && this.weapons.switchToLast()) {
       this.sound.playQuickSwitchClick();
     }
@@ -2561,7 +2651,48 @@ export class Game {
     this.raycaster.far = cfg.range;
 
     const wallHitsRaw = this.raycaster.intersectObjects(this.mapResult.wallRaycastMeshes, false);
-    const botHitsRaw = this.raycaster.intersectObjects(this.getActiveHitMeshes(), false);
+    let botHitsRaw = this.raycaster.intersectObjects(this.getActiveHitMeshes(), false);
+    let usedMicroCone = false;
+
+    if (botHitsRaw.length === 0) {
+      // Real-FPS 4-direction micro-cone forgiveness sweep (±0.42°), strictly blocked by walls
+      const wallDist = wallHitsRaw.length > 0 ? wallHitsRaw[0].distance : cfg.range;
+      const offsetRad = THREE.MathUtils.degToRad(0.42);
+      const upVec = new THREE.Vector3().crossVectors(this.tmpRight, this.tmpRayDir).normalize();
+      const offsets: readonly [number, number][] = [
+        [offsetRad, 0],
+        [-offsetRad, 0],
+        [0, offsetRad],
+        [0, -offsetRad],
+      ];
+      let bestHit: THREE.Intersection | null = null;
+      const probeDir = new THREE.Vector3();
+      for (const [ox, oy] of offsets) {
+        probeDir
+          .copy(this.tmpRayDir)
+          .addScaledVector(this.tmpRight, ox)
+          .addScaledVector(upVec, oy)
+          .normalize();
+        this.raycaster.set(this.tmpAimOrigin, probeDir);
+        const coneHits = this.raycaster.intersectObjects(this.getActiveHitMeshes(), false);
+        for (const ch of coneHits) {
+          if (ch.distance >= wallDist) break;
+          const data = ch.object.userData as { targetId: string; zone: 'head' | 'body' | 'leg' };
+          const b = this.getTargetBotById(data.targetId);
+          if (!b || !b.alive || b.team === 'alpha') continue;
+          if (!bestHit || ch.distance < bestHit.distance) {
+            bestHit = ch;
+          }
+          break;
+        }
+      }
+      if (bestHit) {
+        botHitsRaw = [bestHit];
+        usedMicroCone = true;
+      }
+      // Restore raycaster to primary shot direction
+      this.raycaster.set(this.tmpAimOrigin, this.tmpRayDir);
+    }
 
     const intersections: BallisticIntersection[] = [];
 
@@ -2598,7 +2729,7 @@ export class Game {
         point: { x: h.point.x, y: h.point.y, z: h.point.z },
         normal: { x: this.tmpHitNormal.x, y: this.tmpHitNormal.y, z: this.tmpHitNormal.z },
         targetId: data.targetId,
-        zone: data.zone,
+        zone: usedMicroCone && data.zone === 'head' ? 'body' : data.zone,
       });
     }
 
@@ -2897,7 +3028,7 @@ export class Game {
       },
       {
         id: 'dbg_a2',
-        name: 'Kənan',
+        name: 'GALE',
         team: 'alpha',
         role: 'assault',
         isPlayer: false,
@@ -2908,7 +3039,7 @@ export class Game {
       },
       {
         id: 'dbg_a3',
-        name: 'Rəşad',
+        name: 'ROCK',
         team: 'alpha',
         role: 'assault',
         isPlayer: false,
@@ -2919,7 +3050,7 @@ export class Game {
       },
       {
         id: 'dbg_a4',
-        name: 'Səməd',
+        name: 'WAVE',
         team: 'alpha',
         role: 'assault',
         isPlayer: false,
@@ -2933,7 +3064,7 @@ export class Game {
     const bravoRows: ScoreboardRow[] = [
       {
         id: 'dbg_b1',
-        name: 'Zaur',
+        name: 'RUST',
         team: 'bravo',
         role: 'sniper',
         isPlayer: false,
@@ -2944,7 +3075,7 @@ export class Game {
       },
       {
         id: 'dbg_b2',
-        name: 'Murad',
+        name: 'ANCHOR',
         team: 'bravo',
         role: 'assault',
         isPlayer: false,
@@ -2955,7 +3086,7 @@ export class Game {
       },
       {
         id: 'dbg_b3',
-        name: 'Elvin',
+        name: 'HELM',
         team: 'bravo',
         role: 'assault',
         isPlayer: false,
@@ -2966,7 +3097,7 @@ export class Game {
       },
       {
         id: 'dbg_b4',
-        name: 'Fərid',
+        name: 'MIST',
         team: 'bravo',
         role: 'assault',
         isPlayer: false,
@@ -2977,7 +3108,7 @@ export class Game {
       },
       {
         id: 'dbg_b5',
-        name: 'Orxan',
+        name: 'STORM',
         team: 'bravo',
         role: 'assault',
         isPlayer: false,
@@ -3101,6 +3232,11 @@ export class Game {
       burulganDual,
       reserveAmmo: wSt.reserveAmmo,
       grenades: this.weapons.getGrenadesRemaining(),
+      medkitsRemaining: this.medkitsRemaining,
+      medkitProgress:
+        this.medkitHealTimer > 0
+          ? 1 - this.medkitHealTimer / this.medkitHealDuration
+          : 0,
       isReloading: wSt.reloadTimer > 0,
       reloadProgress:
         wSt.reloadTimer > 0 && effectiveReloadTime > 0

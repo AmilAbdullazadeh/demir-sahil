@@ -1,8 +1,10 @@
 import { isCharacterId, type CharacterId } from './characters';
 import { isGrenadeVariantId, type GrenadeVariantId } from './grenades';
 import { getHeadgearById, isHeadgearId, type HeadgearId } from './headgear';
-import type { AmmoTypeId, ArmorTierId } from './progression';
+import { TITLES, type AmmoTypeId, type ArmorTierId } from './progression';
 import { DEFAULT_STARTING_XP } from './ranks';
+
+export const FOUR_STAR_GENERAL_XP = 11_058_000; // Rank 49: General-Polkovnik (4 gold stars)
 
 export const SETTINGS_STORAGE_KEY = 'demir_sahil_settings';
 export const PROFILE_STORAGE_KEY = 'demir_sahil_profile';
@@ -56,6 +58,11 @@ export interface UserSettings {
   keybinds: KeybindMap;
 }
 
+export type SavedCareerSnapshot = Omit<
+  PlayerProfile,
+  'generalBoostActive' | 'savedCareerSnapshot'
+>;
+
 export interface PlayerProfile {
   totalXp: number;
   totalKills: number;
@@ -83,6 +90,8 @@ export interface PlayerProfile {
   selectedArmorId?: ArmorTierId;
   selectedAmmoId?: AmmoTypeId;
   quickChangeEnabled?: boolean;
+  generalBoostActive?: boolean;
+  savedCareerSnapshot?: SavedCareerSnapshot | null;
 }
 
 interface StoredEnvelope<T> {
@@ -131,7 +140,7 @@ export const DEFAULT_SETTINGS: Readonly<UserSettings> = {
   graphicsQuality: 'high',
   masterVolume: 0.85,
   weaponsVolume: 0.85,
-  announcerVolume: 0.85,
+  announcerVolume: 0.95,
   ambientVolume: 0.55,
   musicVolume: 0.45,
   crosshair: { ...DEFAULT_CROSSHAIR },
@@ -149,8 +158,8 @@ export const DEFAULT_PROFILE: Readonly<PlayerProfile> = {
   selectedHeadgearId: 'helmet',
   selectedCharacterId: 'ayla',
   selectedGrenadeId: 'f1',
-  callsign: 'SƏN',
-  squadTag: 'SAHİL',
+  callsign: 'YOU',
+  squadTag: 'IRON',
   savedAt: 0,
   careerEpoch: 1,
   points: 500,
@@ -256,15 +265,17 @@ export function sanitizeSettings(raw: Partial<UserSettings> | null | undefined):
   };
 }
 
-export function sanitizeProfile(raw: Partial<PlayerProfile> | null | undefined): PlayerProfile {
+function sanitizeCoreProfile(
+  raw: Partial<PlayerProfile> | null | undefined,
+): SavedCareerSnapshot {
   const cleanCallsign =
     typeof raw?.callsign === 'string' && raw.callsign.trim().length > 0
       ? raw.callsign.trim().slice(0, 14)
-      : (DEFAULT_PROFILE.callsign ?? 'SƏN');
+      : (DEFAULT_PROFILE.callsign ?? 'YOU');
   const cleanSquadTag =
     typeof raw?.squadTag === 'string'
       ? raw.squadTag.trim().toUpperCase().slice(0, 6)
-      : (DEFAULT_PROFILE.squadTag ?? 'SAHİL');
+      : (DEFAULT_PROFILE.squadTag ?? 'IRON');
 
   return {
     totalXp: nonNegInt(raw?.totalXp, DEFAULT_PROFILE.totalXp),
@@ -319,6 +330,20 @@ export function sanitizeProfile(raw: Partial<PlayerProfile> | null | undefined):
         : 'standard',
     selectedAmmoId: raw?.selectedAmmoId === 'hollow_point' ? 'hollow_point' : 'fmj',
     quickChangeEnabled: Boolean(raw?.quickChangeEnabled),
+  };
+}
+
+export function sanitizeProfile(raw: Partial<PlayerProfile> | null | undefined): PlayerProfile {
+  const core = sanitizeCoreProfile(raw);
+  const boostActive = Boolean(raw?.generalBoostActive);
+  const rawSnap = raw?.savedCareerSnapshot;
+  const savedCareerSnapshot =
+    rawSnap && typeof rawSnap === 'object' ? sanitizeCoreProfile(rawSnap) : null;
+
+  return {
+    ...core,
+    ...(boostActive ? { generalBoostActive: true } : {}),
+    ...(savedCareerSnapshot ? { savedCareerSnapshot } : {}),
   };
 }
 
@@ -541,7 +566,12 @@ export async function hydratePersistentProfile(): Promise<PlayerProfile | null> 
     winner.selectedCharacterId !== local.selectedCharacterId ||
     winner.selectedGrenadeId !== local.selectedGrenadeId ||
     winner.callsign !== local.callsign ||
-    winner.squadTag !== local.squadTag;
+    winner.squadTag !== local.squadTag ||
+    Boolean(winner.generalBoostActive) !== Boolean(local.generalBoostActive) ||
+    (winner.savedCareerSnapshot?.totalXp ?? null) !== (local.savedCareerSnapshot?.totalXp ?? null) ||
+    winner.selectedArmorId !== local.selectedArmorId ||
+    winner.selectedAmmoId !== local.selectedAmmoId ||
+    Boolean(winner.quickChangeEnabled) !== Boolean(local.quickChangeEnabled);
 
   const envelope: StoredEnvelope<PlayerProfile> = {
     version: PROFILE_STORAGE_VERSION,
@@ -559,6 +589,55 @@ export async function hydratePersistentProfile(): Promise<PlayerProfile | null> 
   return changed ? sanitizeProfile(winner) : null;
 }
 
+export function activateFourStarGeneral(current: PlayerProfile): PlayerProfile {
+  const snapshot: SavedCareerSnapshot = current.generalBoostActive && current.savedCareerSnapshot
+    ? sanitizeCoreProfile(current.savedCareerSnapshot)
+    : sanitizeCoreProfile(current);
+
+  const allTitleIds = TITLES.map((t) => t.id);
+  const next: PlayerProfile = {
+    ...snapshot,
+    totalXp: FOUR_STAR_GENERAL_XP,
+    points: Math.max(snapshot.points ?? 0, 99_500),
+    ribbons: Math.max(snapshot.ribbons ?? 0, 50),
+    medals: Math.max(snapshot.medals ?? 0, 25),
+    masterMedals: Math.max(snapshot.masterMedals ?? 0, 15),
+    unlockedTitles: allTitleIds,
+    equippedTitles: ['assault_3', 'sniper_3', 'support_3'],
+    selectedHeadgearId: 'red_beret',
+    selectedArmorId: 'heavy_vest_132',
+    selectedAmmoId: 'hollow_point',
+    quickChangeEnabled: true,
+    selectedCharacterId: current.selectedCharacterId ?? snapshot.selectedCharacterId ?? 'ayla',
+    selectedSkinId: current.selectedSkinId ?? snapshot.selectedSkinId,
+    selectedGrenadeId: current.selectedGrenadeId ?? snapshot.selectedGrenadeId ?? 'f1',
+    callsign: current.callsign ?? snapshot.callsign ?? 'YOU',
+    squadTag: current.squadTag ?? snapshot.squadTag ?? 'IRON',
+    careerEpoch: (current.careerEpoch ?? 1) + 1,
+    savedAt: Date.now(),
+    generalBoostActive: true,
+    savedCareerSnapshot: snapshot,
+  };
+  saveProfile(next);
+  return next;
+}
+
+export function restoreSavedCareer(current: PlayerProfile): PlayerProfile {
+  if (!current.savedCareerSnapshot) {
+    return current;
+  }
+  const restored = sanitizeCoreProfile(current.savedCareerSnapshot);
+  const next: PlayerProfile = {
+    ...restored,
+    careerEpoch: (current.careerEpoch ?? 1) + 1,
+    savedAt: Date.now(),
+    generalBoostActive: false,
+    savedCareerSnapshot: null,
+  };
+  saveProfile(next);
+  return next;
+}
+
 export function resetCareerProfile(current: PlayerProfile): PlayerProfile {
   const next: PlayerProfile = {
     totalXp: 0,
@@ -571,8 +650,8 @@ export function resetCareerProfile(current: PlayerProfile): PlayerProfile {
     selectedHeadgearId: 'helmet',
     selectedCharacterId: current.selectedCharacterId ?? 'ayla',
     selectedGrenadeId: current.selectedGrenadeId ?? 'f1',
-    callsign: current.callsign ?? 'SƏN',
-    squadTag: current.squadTag ?? 'SAHİL',
+    callsign: current.callsign ?? 'YOU',
+    squadTag: current.squadTag ?? 'IRON',
     careerEpoch: (current.careerEpoch ?? 1) + 1,
     savedAt: Date.now(),
     points: 500,
@@ -587,6 +666,8 @@ export function resetCareerProfile(current: PlayerProfile): PlayerProfile {
     selectedArmorId: 'standard',
     selectedAmmoId: 'fmj',
     quickChangeEnabled: false,
+    generalBoostActive: false,
+    savedCareerSnapshot: null,
   };
   saveProfile(next);
   return next;

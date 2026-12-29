@@ -42,79 +42,79 @@ interface RawRankRow {
 
 const RAW_RANK_ROWS: readonly RawRankRow[] = [
   // Recruit (0)
-  { rankNumber: 0, title: 'Başlanğıc', cumulativeXp: 0, xpToNext: 2_000, family: 'recruit', symbolCount: 1, pips: 0, gold: false },
+  { rankNumber: 0, title: 'Trainee', cumulativeXp: 0, xpToNext: 2_000, family: 'recruit', symbolCount: 1, pips: 0, gold: false },
 
   // Bars (1..4)
-  { rankNumber: 1, title: 'Əsgər I', cumulativeXp: 2_000, xpToNext: 3_000, family: 'bars', symbolCount: 1, pips: 0, gold: false },
-  { rankNumber: 2, title: 'Əsgər II', cumulativeXp: 5_000, xpToNext: 4_000, family: 'bars', symbolCount: 2, pips: 0, gold: false },
-  { rankNumber: 3, title: 'Əsgər III', cumulativeXp: 9_000, xpToNext: 5_000, family: 'bars', symbolCount: 3, pips: 0, gold: false },
-  { rankNumber: 4, title: 'Əsgər IV', cumulativeXp: 14_000, xpToNext: 7_000, family: 'bars', symbolCount: 4, pips: 0, gold: false },
+  { rankNumber: 1, title: 'Private I', cumulativeXp: 2_000, xpToNext: 3_000, family: 'bars', symbolCount: 1, pips: 0, gold: false },
+  { rankNumber: 2, title: 'Private II', cumulativeXp: 5_000, xpToNext: 4_000, family: 'bars', symbolCount: 2, pips: 0, gold: false },
+  { rankNumber: 3, title: 'Private III', cumulativeXp: 9_000, xpToNext: 5_000, family: 'bars', symbolCount: 3, pips: 0, gold: false },
+  { rankNumber: 4, title: 'Private IV', cumulativeXp: 14_000, xpToNext: 7_000, family: 'bars', symbolCount: 4, pips: 0, gold: false },
 
-  // Chevrons — Junior Sergeant (5..7)
-  { rankNumber: 5, title: 'Kiçik Çavuş I', cumulativeXp: 21_000, xpToNext: 9_000, family: 'chevron', symbolCount: 1, pips: 1, gold: false },
-  { rankNumber: 6, title: 'Kiçik Çavuş II', cumulativeXp: 30_000, xpToNext: 11_000, family: 'chevron', symbolCount: 1, pips: 2, gold: false },
-  { rankNumber: 7, title: 'Kiçik Çavuş III', cumulativeXp: 41_000, xpToNext: 14_000, family: 'chevron', symbolCount: 1, pips: 0, gold: true },
+  // Chevrons — Corporal (5..7)
+  { rankNumber: 5, title: 'Corporal I', cumulativeXp: 21_000, xpToNext: 9_000, family: 'chevron', symbolCount: 1, pips: 1, gold: false },
+  { rankNumber: 6, title: 'Corporal II', cumulativeXp: 30_000, xpToNext: 11_000, family: 'chevron', symbolCount: 1, pips: 2, gold: false },
+  { rankNumber: 7, title: 'Corporal III', cumulativeXp: 41_000, xpToNext: 14_000, family: 'chevron', symbolCount: 1, pips: 0, gold: true },
 
-  // Chevrons — Sergeant (8..11)
-  { rankNumber: 8, title: 'Çavuş I', cumulativeXp: 55_000, xpToNext: 16_000, family: 'chevron', symbolCount: 2, pips: 1, gold: false },
-  { rankNumber: 9, title: 'Çavuş II', cumulativeXp: 71_000, xpToNext: 18_000, family: 'chevron', symbolCount: 2, pips: 2, gold: false },
-  { rankNumber: 10, title: 'Çavuş III', cumulativeXp: 89_000, xpToNext: 21_000, family: 'chevron', symbolCount: 2, pips: 3, gold: false },
-  { rankNumber: 11, title: 'Çavuş IV', cumulativeXp: 110_000, xpToNext: 24_000, family: 'chevron', symbolCount: 2, pips: 0, gold: true },
+  // Chevrons — Staff Sergeant (8..11)
+  { rankNumber: 8, title: 'Staff Sergeant I', cumulativeXp: 55_000, xpToNext: 16_000, family: 'chevron', symbolCount: 2, pips: 1, gold: false },
+  { rankNumber: 9, title: 'Staff Sergeant II', cumulativeXp: 71_000, xpToNext: 18_000, family: 'chevron', symbolCount: 2, pips: 2, gold: false },
+  { rankNumber: 10, title: 'Staff Sergeant III', cumulativeXp: 89_000, xpToNext: 21_000, family: 'chevron', symbolCount: 2, pips: 3, gold: false },
+  { rankNumber: 11, title: 'Staff Sergeant IV', cumulativeXp: 110_000, xpToNext: 24_000, family: 'chevron', symbolCount: 2, pips: 0, gold: true },
 
-  // Chevrons — Senior Sergeant (12..16)
-  { rankNumber: 12, title: 'Baş Çavuş I', cumulativeXp: 134_000, xpToNext: 27_000, family: 'chevron', symbolCount: 3, pips: 1, gold: false },
-  { rankNumber: 13, title: 'Baş Çavuş II', cumulativeXp: 161_000, xpToNext: 30_000, family: 'chevron', symbolCount: 3, pips: 2, gold: false },
-  { rankNumber: 14, title: 'Baş Çavuş III', cumulativeXp: 191_000, xpToNext: 33_000, family: 'chevron', symbolCount: 3, pips: 3, gold: false },
-  { rankNumber: 15, title: 'Baş Çavuş IV', cumulativeXp: 224_000, xpToNext: 36_000, family: 'chevron', symbolCount: 3, pips: 4, gold: false },
-  { rankNumber: 16, title: 'Baş Çavuş V', cumulativeXp: 260_000, xpToNext: 41_000, family: 'chevron', symbolCount: 3, pips: 0, gold: true },
+  // Chevrons — Sergeant First Class (12..16)
+  { rankNumber: 12, title: 'Sergeant First Class I', cumulativeXp: 134_000, xpToNext: 27_000, family: 'chevron', symbolCount: 3, pips: 1, gold: false },
+  { rankNumber: 13, title: 'Sergeant First Class II', cumulativeXp: 161_000, xpToNext: 30_000, family: 'chevron', symbolCount: 3, pips: 2, gold: false },
+  { rankNumber: 14, title: 'Sergeant First Class III', cumulativeXp: 191_000, xpToNext: 33_000, family: 'chevron', symbolCount: 3, pips: 3, gold: false },
+  { rankNumber: 15, title: 'Sergeant First Class IV', cumulativeXp: 224_000, xpToNext: 36_000, family: 'chevron', symbolCount: 3, pips: 4, gold: false },
+  { rankNumber: 16, title: 'Sergeant First Class V', cumulativeXp: 260_000, xpToNext: 41_000, family: 'chevron', symbolCount: 3, pips: 0, gold: true },
 
-  // Diamonds — Junior Lieutenant (17..20)
-  { rankNumber: 17, title: 'Kiçik Leytenant I', cumulativeXp: 301_000, xpToNext: 46_000, family: 'diamond', symbolCount: 1, pips: 1, gold: false },
-  { rankNumber: 18, title: 'Kiçik Leytenant II', cumulativeXp: 347_000, xpToNext: 51_000, family: 'diamond', symbolCount: 1, pips: 2, gold: false },
-  { rankNumber: 19, title: 'Kiçik Leytenant III', cumulativeXp: 398_000, xpToNext: 56_000, family: 'diamond', symbolCount: 1, pips: 3, gold: false },
-  { rankNumber: 20, title: 'Kiçik Leytenant IV', cumulativeXp: 454_000, xpToNext: 62_000, family: 'diamond', symbolCount: 1, pips: 0, gold: true },
+  // Diamonds — 2nd Lieutenant (17..20)
+  { rankNumber: 17, title: '2nd Lieutenant I', cumulativeXp: 301_000, xpToNext: 46_000, family: 'diamond', symbolCount: 1, pips: 1, gold: false },
+  { rankNumber: 18, title: '2nd Lieutenant II', cumulativeXp: 347_000, xpToNext: 51_000, family: 'diamond', symbolCount: 1, pips: 2, gold: false },
+  { rankNumber: 19, title: '2nd Lieutenant III', cumulativeXp: 398_000, xpToNext: 56_000, family: 'diamond', symbolCount: 1, pips: 3, gold: false },
+  { rankNumber: 20, title: '2nd Lieutenant IV', cumulativeXp: 454_000, xpToNext: 62_000, family: 'diamond', symbolCount: 1, pips: 0, gold: true },
 
-  // Diamonds — Lieutenant (21..25)
-  { rankNumber: 21, title: 'Leytenant I', cumulativeXp: 516_000, xpToNext: 68_000, family: 'diamond', symbolCount: 2, pips: 1, gold: false },
-  { rankNumber: 22, title: 'Leytenant II', cumulativeXp: 584_000, xpToNext: 74_000, family: 'diamond', symbolCount: 2, pips: 2, gold: false },
-  { rankNumber: 23, title: 'Leytenant III', cumulativeXp: 658_000, xpToNext: 80_000, family: 'diamond', symbolCount: 2, pips: 3, gold: false },
-  { rankNumber: 24, title: 'Leytenant IV', cumulativeXp: 738_000, xpToNext: 86_000, family: 'diamond', symbolCount: 2, pips: 4, gold: false },
-  { rankNumber: 25, title: 'Leytenant V', cumulativeXp: 824_000, xpToNext: 93_000, family: 'diamond', symbolCount: 2, pips: 0, gold: true },
+  // Diamonds — 1st Lieutenant (21..25)
+  { rankNumber: 21, title: '1st Lieutenant I', cumulativeXp: 516_000, xpToNext: 68_000, family: 'diamond', symbolCount: 2, pips: 1, gold: false },
+  { rankNumber: 22, title: '1st Lieutenant II', cumulativeXp: 584_000, xpToNext: 74_000, family: 'diamond', symbolCount: 2, pips: 2, gold: false },
+  { rankNumber: 23, title: '1st Lieutenant III', cumulativeXp: 658_000, xpToNext: 80_000, family: 'diamond', symbolCount: 2, pips: 3, gold: false },
+  { rankNumber: 24, title: '1st Lieutenant IV', cumulativeXp: 738_000, xpToNext: 86_000, family: 'diamond', symbolCount: 2, pips: 4, gold: false },
+  { rankNumber: 25, title: '1st Lieutenant V', cumulativeXp: 824_000, xpToNext: 93_000, family: 'diamond', symbolCount: 2, pips: 0, gold: true },
 
   // Diamonds — Captain (26..30)
-  { rankNumber: 26, title: 'Kapitan I', cumulativeXp: 917_000, xpToNext: 100_000, family: 'diamond', symbolCount: 3, pips: 1, gold: false },
-  { rankNumber: 27, title: 'Kapitan II', cumulativeXp: 1_017_000, xpToNext: 107_000, family: 'diamond', symbolCount: 3, pips: 2, gold: false },
-  { rankNumber: 28, title: 'Kapitan III', cumulativeXp: 1_124_000, xpToNext: 114_000, family: 'diamond', symbolCount: 3, pips: 3, gold: false },
-  { rankNumber: 29, title: 'Kapitan IV', cumulativeXp: 1_238_000, xpToNext: 121_000, family: 'diamond', symbolCount: 3, pips: 4, gold: false },
-  { rankNumber: 30, title: 'Kapitan V', cumulativeXp: 1_359_000, xpToNext: 151_000, family: 'diamond', symbolCount: 3, pips: 0, gold: true },
+  { rankNumber: 26, title: 'Captain I', cumulativeXp: 917_000, xpToNext: 100_000, family: 'diamond', symbolCount: 3, pips: 1, gold: false },
+  { rankNumber: 27, title: 'Captain II', cumulativeXp: 1_017_000, xpToNext: 107_000, family: 'diamond', symbolCount: 3, pips: 2, gold: false },
+  { rankNumber: 28, title: 'Captain III', cumulativeXp: 1_124_000, xpToNext: 114_000, family: 'diamond', symbolCount: 3, pips: 3, gold: false },
+  { rankNumber: 29, title: 'Captain IV', cumulativeXp: 1_238_000, xpToNext: 121_000, family: 'diamond', symbolCount: 3, pips: 4, gold: false },
+  { rankNumber: 30, title: 'Captain V', cumulativeXp: 1_359_000, xpToNext: 151_000, family: 'diamond', symbolCount: 3, pips: 0, gold: true },
 
-  // Rosettes — Major (31..35) -> Rank 33 is Mayor III (1,902,000 XP)
-  { rankNumber: 31, title: 'Mayor I', cumulativeXp: 1_510_000, xpToNext: 181_000, family: 'rosette', symbolCount: 1, pips: 1, gold: false },
-  { rankNumber: 32, title: 'Mayor II', cumulativeXp: 1_691_000, xpToNext: 211_000, family: 'rosette', symbolCount: 1, pips: 2, gold: false },
-  { rankNumber: 33, title: 'Mayor III', cumulativeXp: 1_902_000, xpToNext: 241_000, family: 'rosette', symbolCount: 1, pips: 3, gold: false },
-  { rankNumber: 34, title: 'Mayor IV', cumulativeXp: 2_143_000, xpToNext: 271_000, family: 'rosette', symbolCount: 1, pips: 4, gold: false },
-  { rankNumber: 35, title: 'Mayor V', cumulativeXp: 2_414_000, xpToNext: 311_000, family: 'rosette', symbolCount: 1, pips: 0, gold: true },
+  // Rosettes — Major (31..35)
+  { rankNumber: 31, title: 'Major I', cumulativeXp: 1_510_000, xpToNext: 181_000, family: 'rosette', symbolCount: 1, pips: 1, gold: false },
+  { rankNumber: 32, title: 'Major II', cumulativeXp: 1_691_000, xpToNext: 211_000, family: 'rosette', symbolCount: 1, pips: 2, gold: false },
+  { rankNumber: 33, title: 'Major III', cumulativeXp: 1_902_000, xpToNext: 241_000, family: 'rosette', symbolCount: 1, pips: 3, gold: false },
+  { rankNumber: 34, title: 'Major IV', cumulativeXp: 2_143_000, xpToNext: 271_000, family: 'rosette', symbolCount: 1, pips: 4, gold: false },
+  { rankNumber: 35, title: 'Major V', cumulativeXp: 2_414_000, xpToNext: 311_000, family: 'rosette', symbolCount: 1, pips: 0, gold: true },
 
-  // Rosettes — Lieutenant Colonel (36..40)
-  { rankNumber: 36, title: 'Polkovnik-Leytenant I', cumulativeXp: 2_725_000, xpToNext: 351_000, family: 'rosette', symbolCount: 2, pips: 1, gold: false },
-  { rankNumber: 37, title: 'Polkovnik-Leytenant II', cumulativeXp: 3_076_000, xpToNext: 391_000, family: 'rosette', symbolCount: 2, pips: 2, gold: false },
-  { rankNumber: 38, title: 'Polkovnik-Leytenant III', cumulativeXp: 3_467_000, xpToNext: 431_000, family: 'rosette', symbolCount: 2, pips: 3, gold: false },
-  { rankNumber: 39, title: 'Polkovnik-Leytenant IV', cumulativeXp: 3_898_000, xpToNext: 471_000, family: 'rosette', symbolCount: 2, pips: 4, gold: false },
-  { rankNumber: 40, title: 'Polkovnik-Leytenant V', cumulativeXp: 4_369_000, xpToNext: 521_000, family: 'rosette', symbolCount: 2, pips: 0, gold: true },
+  // Rosettes — Lt. Colonel (36..40)
+  { rankNumber: 36, title: 'Lt. Colonel I', cumulativeXp: 2_725_000, xpToNext: 351_000, family: 'rosette', symbolCount: 2, pips: 1, gold: false },
+  { rankNumber: 37, title: 'Lt. Colonel II', cumulativeXp: 3_076_000, xpToNext: 391_000, family: 'rosette', symbolCount: 2, pips: 2, gold: false },
+  { rankNumber: 38, title: 'Lt. Colonel III', cumulativeXp: 3_467_000, xpToNext: 431_000, family: 'rosette', symbolCount: 2, pips: 3, gold: false },
+  { rankNumber: 39, title: 'Lt. Colonel IV', cumulativeXp: 3_898_000, xpToNext: 471_000, family: 'rosette', symbolCount: 2, pips: 4, gold: false },
+  { rankNumber: 40, title: 'Lt. Colonel V', cumulativeXp: 4_369_000, xpToNext: 521_000, family: 'rosette', symbolCount: 2, pips: 0, gold: true },
 
   // Rosettes — Colonel (41..45)
-  { rankNumber: 41, title: 'Polkovnik I', cumulativeXp: 4_890_000, xpToNext: 571_000, family: 'rosette', symbolCount: 3, pips: 1, gold: false },
-  { rankNumber: 42, title: 'Polkovnik II', cumulativeXp: 5_461_000, xpToNext: 621_000, family: 'rosette', symbolCount: 3, pips: 2, gold: false },
-  { rankNumber: 43, title: 'Polkovnik III', cumulativeXp: 6_082_000, xpToNext: 671_000, family: 'rosette', symbolCount: 3, pips: 3, gold: false },
-  { rankNumber: 44, title: 'Polkovnik IV', cumulativeXp: 6_753_000, xpToNext: 721_000, family: 'rosette', symbolCount: 3, pips: 4, gold: false },
-  { rankNumber: 45, title: 'Polkovnik V', cumulativeXp: 7_474_000, xpToNext: 781_000, family: 'rosette', symbolCount: 3, pips: 0, gold: true },
+  { rankNumber: 41, title: 'Colonel I', cumulativeXp: 4_890_000, xpToNext: 571_000, family: 'rosette', symbolCount: 3, pips: 1, gold: false },
+  { rankNumber: 42, title: 'Colonel II', cumulativeXp: 5_461_000, xpToNext: 621_000, family: 'rosette', symbolCount: 3, pips: 2, gold: false },
+  { rankNumber: 43, title: 'Colonel III', cumulativeXp: 6_082_000, xpToNext: 671_000, family: 'rosette', symbolCount: 3, pips: 3, gold: false },
+  { rankNumber: 44, title: 'Colonel IV', cumulativeXp: 6_753_000, xpToNext: 721_000, family: 'rosette', symbolCount: 3, pips: 4, gold: false },
+  { rankNumber: 45, title: 'Colonel V', cumulativeXp: 7_474_000, xpToNext: 781_000, family: 'rosette', symbolCount: 3, pips: 0, gold: true },
 
   // Stars — Generals & Marshal (46..50)
-  { rankNumber: 46, title: 'Briqada Generalı', cumulativeXp: 8_255_000, xpToNext: 851_000, family: 'star', symbolCount: 1, pips: 0, gold: true },
-  { rankNumber: 47, title: 'General-Mayor', cumulativeXp: 9_106_000, xpToNext: 931_000, family: 'star', symbolCount: 2, pips: 0, gold: true },
-  { rankNumber: 48, title: 'General-Leytenant', cumulativeXp: 10_037_000, xpToNext: 1_021_000, family: 'star', symbolCount: 3, pips: 0, gold: true },
-  { rankNumber: 49, title: 'General-Polkovnik', cumulativeXp: 11_058_000, xpToNext: 1_121_000, family: 'star', symbolCount: 4, pips: 0, gold: true },
-  { rankNumber: 50, title: 'Marşal', cumulativeXp: 12_179_000, xpToNext: 0, family: 'star', symbolCount: 5, pips: 0, gold: true },
+  { rankNumber: 46, title: 'Brigadier General', cumulativeXp: 8_255_000, xpToNext: 851_000, family: 'star', symbolCount: 1, pips: 0, gold: true },
+  { rankNumber: 47, title: 'Major General', cumulativeXp: 9_106_000, xpToNext: 931_000, family: 'star', symbolCount: 2, pips: 0, gold: true },
+  { rankNumber: 48, title: 'Lieutenant General', cumulativeXp: 10_037_000, xpToNext: 1_021_000, family: 'star', symbolCount: 3, pips: 0, gold: true },
+  { rankNumber: 49, title: 'General (4-Star)', cumulativeXp: 11_058_000, xpToNext: 1_121_000, family: 'star', symbolCount: 4, pips: 0, gold: true },
+  { rankNumber: 50, title: 'Marshal', cumulativeXp: 12_179_000, xpToNext: 0, family: 'star', symbolCount: 5, pips: 0, gold: true },
 ];
 
 function buildVisual(row: RawRankRow): RankTierVisual {
@@ -210,7 +210,7 @@ export interface WeaponSkinSpec {
 export const WEAPON_SKINS: readonly WeaponSkinSpec[] = [
   {
     id: 'duz_standart',
-    nameAz: 'Ağ (Duz)',
+    nameAz: 'Salt White',
     unlockRank: 0,
     bodyHex: 0xe6e4de,
     accentHex: 0x262c30,
@@ -219,7 +219,7 @@ export const WEAPON_SKINS: readonly WeaponSkinSpec[] = [
   },
   {
     id: 'zeytun_taktiki',
-    nameAz: 'Zeytun',
+    nameAz: 'Olive Tactical',
     unlockRank: 0,
     bodyHex: 0x55614e,
     accentHex: 0x232824,
@@ -228,7 +228,7 @@ export const WEAPON_SKINS: readonly WeaponSkinSpec[] = [
   },
   {
     id: 'sehra_qumu',
-    nameAz: 'Səhra Qumu',
+    nameAz: 'Desert Sand',
     unlockRank: 0,
     bodyHex: 0xb5a182,
     accentHex: 0x282520,
@@ -237,7 +237,7 @@ export const WEAPON_SKINS: readonly WeaponSkinSpec[] = [
   },
   {
     id: 'taktiki_qara',
-    nameAz: 'Taktiki Qara',
+    nameAz: 'Tactical Black',
     unlockRank: 0,
     bodyHex: 0x2a2f35,
     accentHex: 0x1a1d21,
@@ -246,7 +246,7 @@ export const WEAPON_SKINS: readonly WeaponSkinSpec[] = [
   },
   {
     id: 'cehrayi_taktiki',
-    nameAz: 'Çəhrayı',
+    nameAz: 'Pink Ops',
     unlockRank: 0,
     bodyHex: 0xff5fa2,
     accentHex: 0x22262b,
@@ -255,7 +255,7 @@ export const WEAPON_SKINS: readonly WeaponSkinSpec[] = [
   },
   {
     id: 'pas_firtinasi',
-    nameAz: 'Pas Fırtınası',
+    nameAz: 'Rust Storm',
     unlockRank: 5,
     bodyHex: 0xa8482a,
     accentHex: 0xd98352,
@@ -264,7 +264,7 @@ export const WEAPON_SKINS: readonly WeaponSkinSpec[] = [
   },
   {
     id: 'xezer_gecesi',
-    nameAz: 'Xəzər Gecəsi',
+    nameAz: 'Caspian Night',
     unlockRank: 12,
     bodyHex: 0x1d3145,
     accentHex: 0x4de3ce,
@@ -273,7 +273,7 @@ export const WEAPON_SKINS: readonly WeaponSkinSpec[] = [
   },
   {
     id: 'siqnal_sarisi',
-    nameAz: 'Siqnal Sarısı',
+    nameAz: 'Signal Yellow',
     unlockRank: 17,
     bodyHex: 0xf2b632,
     accentHex: 0x262c30,
@@ -282,7 +282,7 @@ export const WEAPON_SKINS: readonly WeaponSkinSpec[] = [
   },
   {
     id: 'derin_dalga',
-    nameAz: 'Dərin Dalğa',
+    nameAz: 'Deep Tide',
     unlockRank: 25,
     bodyHex: 0x1f5c63,
     accentHex: 0xede8dc,
@@ -291,7 +291,7 @@ export const WEAPON_SKINS: readonly WeaponSkinSpec[] = [
   },
   {
     id: 'qizil_mayak',
-    nameAz: 'Qızıl Mayak',
+    nameAz: 'Golden Beacon',
     unlockRank: 31,
     bodyHex: 0x24282b,
     accentHex: 0xffc842,
@@ -300,7 +300,7 @@ export const WEAPON_SKINS: readonly WeaponSkinSpec[] = [
   },
   {
     id: 'polad_kulek',
-    nameAz: 'Polad Külək',
+    nameAz: 'Steel Wind',
     unlockRank: 40,
     bodyHex: 0xbac3c9,
     accentHex: 0xc93b2e,
@@ -309,7 +309,7 @@ export const WEAPON_SKINS: readonly WeaponSkinSpec[] = [
   },
   {
     id: 'sahilin_sahibi',
-    nameAz: 'Sahilin Sahibi',
+    nameAz: 'King of the Coast',
     unlockRank: 50,
     bodyHex: 0x111a1d,
     accentHex: 0xffd45e,

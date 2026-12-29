@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MatchManager } from '../combat/MatchManager';
 import { isHeadgearUnlocked } from '../config/headgear';
+import { KILL_EVENTS, KILL_SYSTEM_CONFIG, RANK_UP_ANNOUNCEMENT } from '../config/killSystem';
 import {
   advanceMissionProgress,
   computeCombatModifiers,
@@ -9,7 +10,14 @@ import {
   toggleEquipTitleInProfile,
   unlockTitleInProfile,
 } from '../config/progression';
-import { DEFAULT_PROFILE, loadProfile, type PlayerProfile } from '../config/storage';
+import {
+  activateFourStarGeneral,
+  DEFAULT_PROFILE,
+  FOUR_STAR_GENERAL_XP,
+  loadProfile,
+  restoreSavedCareer,
+  type PlayerProfile,
+} from '../config/storage';
 import { WEAPONS } from '../config/weapons';
 import { resolveBulletHits } from '../weapons/Ballistics';
 import { WeaponSystem } from '../weapons/WeaponSystem';
@@ -219,5 +227,109 @@ describe('Point Blank Progression, AWM & Quick-Swap', () => {
     } finally {
       Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: prev });
     }
+  });
+
+  it('reversibly promotes to 4-star General and restores exact real career snapshot', () => {
+    const realCareer = makeProfile({
+      totalXp: 7550,
+      totalKills: 18,
+      totalHeadshots: 2,
+      totalStars: 18,
+      matchesPlayed: 3,
+      matchesWon: 2,
+      callsign: 'Amil',
+      squadTag: 'DEV',
+      points: 1410,
+      ribbons: 3,
+      selectedHeadgearId: 'helmet',
+      selectedArmorId: 'standard',
+      selectedAmmoId: 'fmj',
+      quickChangeEnabled: false,
+      careerEpoch: 1,
+    });
+
+    const general = activateFourStarGeneral(realCareer);
+    expect(general.totalXp).toBe(FOUR_STAR_GENERAL_XP);
+    expect(general.generalBoostActive).toBe(true);
+    expect(general.unlockedTitles).toHaveLength(12);
+    expect(general.equippedTitles).toEqual(['assault_3', 'sniper_3', 'support_3']);
+    expect(general.selectedHeadgearId).toBe('red_beret');
+    expect(general.selectedArmorId).toBe('heavy_vest_132');
+    expect(general.selectedAmmoId).toBe('hollow_point');
+    expect(general.quickChangeEnabled).toBe(true);
+    expect(general.savedCareerSnapshot?.totalXp).toBe(7550);
+    expect(general.savedCareerSnapshot?.callsign).toBe('Amil');
+
+    const restored = restoreSavedCareer(general);
+    expect(restored.generalBoostActive).toBe(false);
+    expect(restored.savedCareerSnapshot).toBeNull();
+    expect(restored.totalXp).toBe(7550);
+    expect(restored.totalKills).toBe(18);
+    expect(restored.callsign).toBe('Amil');
+    expect(restored.squadTag).toBe('DEV');
+    expect(restored.points).toBe(1410);
+    expect(restored.ribbons).toBe(3);
+    expect(restored.unlockedTitles).toEqual([]);
+    expect(restored.selectedArmorId).toBe('standard');
+  });
+
+  it('heals player by +40% max HP via MatchManager.healPlayerPercent', () => {
+    const mm = new MatchManager();
+    mm.setPlayerArmor(32, 0.92); // maxHp = 132
+    mm.startMatch([{ id: 'b1', name: 'PAS', team: 'bravo', role: 'assault' }]);
+    mm.clearPlayerSpawnProtection();
+    mm.applyPlayerDamage(80, 'b1', 'PAS', 'bravo', 'qargi', false);
+    const before = mm.getPlayerState().hp;
+    expect(before).toBeLessThan(132);
+
+    const healRes = mm.healPlayerPercent(0.4);
+    expect(healRes.healed).toBe(Math.round(132 * 0.4));
+    expect(healRes.newHp).toBe(Math.min(132, before + Math.round(132 * 0.4)));
+
+    // Full HP should not overheal
+    mm.healPlayerPercent(1.0);
+    expect(mm.healPlayerPercent(0.4).healed).toBe(0);
+  });
+
+  it('auto-holds breath on AWM and LEYLEK while scoped and standing still', () => {
+    const ws = new WeaponSystem();
+    ws.resetForRespawn('awm', true);
+    ws.update({
+      dt: 0.016,
+      fireHeld: false,
+      firePressed: false,
+      reloadPressed: false,
+      inspectPressed: false,
+      adsPressed: true,
+      wheelDelta: 0,
+      shiftHeld: false,
+      moveSpeed: 0,
+      grounded: true,
+    });
+    expect(ws.isSniperScoped()).toBe(true);
+    expect(ws.isHoldingBreath()).toBe(true);
+    expect(ws.getScopeSway()).toEqual({ yawRad: 0, pitchRad: 0 });
+  });
+
+  it('maps all 19 announcer voice keys cleanly to English clip names', () => {
+    const requiredKeys = new Set<string>([
+      ...KILL_SYSTEM_CONFIG.ordinaryKillVoiceKeys,
+      ...Object.values(KILL_EVENTS).map((e) => e.voiceKey),
+      RANK_UP_ANNOUNCEMENT.voiceKey,
+      'ready_for_war',
+      'victory',
+      'defeat',
+      'draw',
+    ]);
+    expect(requiredKeys.size).toBe(19);
+    for (const key of requiredKeys) {
+      expect(key).toMatch(/^[a-z0-9_]+$/);
+    }
+    expect(KILL_EVENTS.headshot.voiceText).toBe('Headshot!');
+    expect(KILL_EVENTS.double.voiceKey).toBe('double_kill');
+    expect(KILL_EVENTS.triple.voiceKey).toBe('triple_kill');
+    expect(KILL_EVENTS.storm.voiceKey).toBe('mega_kill');
+    expect(KILL_EVENTS.collateral.voiceKey).toBe('piercing_shot');
+    expect(KILL_EVENTS.marksman.voiceKey).toBe('head_hunter');
   });
 });

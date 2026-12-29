@@ -56,7 +56,7 @@ describe('MatchManager', () => {
     const mmScore = new MatchManager();
     mmScore.startMatch([{ id: 'b1', name: 'PAS', team: 'bravo', role: 'assault' }]);
     for (let i = 0; i < MATCH_CONFIG.scoreLimit; i++) {
-      mmScore.recordKill(PLAYER_ID, 'SƏN', 'alpha', 'b1', 'PAS', 'bravo', 'qargi', false);
+      mmScore.recordKill(PLAYER_ID, 'YOU', 'alpha', 'b1', 'RUST', 'bravo', 'qargi', false);
     }
     expect(mmScore.getPhase()).toBe('ended');
     expect(mmScore.getOutcome()).toBe('alpha');

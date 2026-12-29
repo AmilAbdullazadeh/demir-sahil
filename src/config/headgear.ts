@@ -22,8 +22,8 @@ export interface HeadgearSpec {
 export const HEADGEAR_LIST: readonly HeadgearSpec[] = [
   {
     id: 'none',
-    nameAz: 'Başlıqsız',
-    shortDescAz: 'Standart (100 CAN)',
+    nameAz: 'No Headgear',
+    shortDescAz: 'Standard (100 HP)',
     unlockRank: 0,
     bonusHp: 0,
     headshotDamageMultiplier: 1.0,
@@ -33,8 +33,8 @@ export const HEADGEAR_LIST: readonly HeadgearSpec[] = [
   },
   {
     id: 'helmet',
-    nameAz: 'Gücləndirilmiş Kaska',
-    shortDescAz: '+10 CAN · Baş -28%',
+    nameAz: 'Reinforced Helmet',
+    shortDescAz: '+10 HP · Head -28%',
     unlockRank: 0,
     bonusHp: 10,
     headshotDamageMultiplier: 0.72,
@@ -44,8 +44,8 @@ export const HEADGEAR_LIST: readonly HeadgearSpec[] = [
   },
   {
     id: 'red_beret',
-    nameAz: 'Qırmızı Komandir Beresi',
-    shortDescAz: '+20 CAN · Baş -38% · Reload +10%',
+    nameAz: 'Red Commander Beret',
+    shortDescAz: '+20 HP · Head -38% · Reload +10%',
     unlockRank: RED_BERET_UNLOCK_RANK,
     unlockTitleId: 'assault_3',
     bonusHp: 20,
@@ -57,8 +57,8 @@ export const HEADGEAR_LIST: readonly HeadgearSpec[] = [
   },
   {
     id: 'blue_beret',
-    nameAz: 'Mavi Kəşfiyyat Beresi',
-    shortDescAz: '+15 CAN · Baş -35% · Switch +15%',
+    nameAz: 'Blue Recon Beret',
+    shortDescAz: '+15 HP · Head -35% · Switch +15%',
     unlockRank: BLUE_BERET_UNLOCK_RANK,
     unlockTitleId: 'recon_3',
     bonusHp: 15,
@@ -70,8 +70,8 @@ export const HEADGEAR_LIST: readonly HeadgearSpec[] = [
   },
   {
     id: 'yellow_beret',
-    nameAz: 'Sarı Snayper Beresi',
-    shortDescAz: '+15 CAN · Baş -35% · Q+Q +18%',
+    nameAz: 'Yellow Sniper Beret',
+    shortDescAz: '+15 HP · Head -35% · Q+Q +18%',
     unlockRank: YELLOW_BERET_UNLOCK_RANK,
     unlockTitleId: 'sniper_3',
     bonusHp: 15,

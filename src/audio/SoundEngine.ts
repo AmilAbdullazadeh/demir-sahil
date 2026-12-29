@@ -27,6 +27,7 @@ export class SoundEngine {
   private weaponsSaturator: WaveShaperNode | null = null;
   private weaponsCompressor: DynamicsCompressorNode | null = null;
   private weaponsGain: GainNode | null = null;
+  private announcerCompressor: DynamicsCompressorNode | null = null;
   private announcerGain: GainNode | null = null;
   private ambientGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
@@ -65,6 +66,7 @@ export class SoundEngine {
       this.weaponsSaturator = this.ctx.createWaveShaper();
       this.weaponsCompressor = this.ctx.createDynamicsCompressor();
       this.weaponsGain = this.ctx.createGain();
+      this.announcerCompressor = this.ctx.createDynamicsCompressor();
       this.announcerGain = this.ctx.createGain();
       this.ambientGain = this.ctx.createGain();
       this.musicGain = this.ctx.createGain();
@@ -79,11 +81,18 @@ export class SoundEngine {
       this.weaponsCompressor.attack.value = 0.002;
       this.weaponsCompressor.release.value = 0.12;
 
+      this.announcerCompressor.threshold.value = -14;
+      this.announcerCompressor.knee.value = 10;
+      this.announcerCompressor.ratio.value = 6;
+      this.announcerCompressor.attack.value = 0.002;
+      this.announcerCompressor.release.value = 0.11;
+
       this.weaponsBusInput.connect(this.weaponsSaturator);
       this.weaponsSaturator.connect(this.weaponsCompressor);
       this.weaponsCompressor.connect(this.weaponsGain);
       this.weaponsGain.connect(this.masterGain);
-      this.announcerGain.connect(this.masterGain);
+      this.announcerGain.connect(this.announcerCompressor);
+      this.announcerCompressor.connect(this.masterGain);
       this.ambientGain.connect(this.masterGain);
       this.musicGain.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
@@ -578,53 +587,86 @@ export class SoundEngine {
   public playHitTick(headshot: boolean, kill: boolean): void {
     if (!this.ctx || !this.weaponsGain) return;
     const now = this.ctx.currentTime;
+    const bus = this.announcerGain ?? this.weaponsBusInput ?? this.weaponsGain;
 
     if (headshot) {
-      // Sharp ballistic helmet-crack crunch + resonant titanium-crystal "DING!" overtone
-      const bus = this.weaponsBusInput ?? this.weaponsGain;
+      // Loud ballistic helmet-crack crunch + resonant titanium-crystal "DING!" overtone
       const bell = this.ctx.createOscillator();
       bell.type = 'sine';
       bell.frequency.setValueAtTime(2160, now);
-      bell.frequency.exponentialRampToValueAtTime(2640, now + 0.045);
+      bell.frequency.exponentialRampToValueAtTime(2680, now + 0.045);
       const bGain = this.ctx.createGain();
-      bGain.gain.setValueAtTime(0.32, now);
-      bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      bGain.gain.setValueAtTime(0.52, now);
+      bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
       bell.connect(bGain).connect(bus);
       bell.start(now);
-      bell.stop(now + 0.3);
+      bell.stop(now + 0.36);
 
       const overtone = this.ctx.createOscillator();
       overtone.type = 'triangle';
       overtone.frequency.setValueAtTime(4320, now + 0.003);
-      overtone.frequency.exponentialRampToValueAtTime(4620, now + 0.075);
+      overtone.frequency.exponentialRampToValueAtTime(4680, now + 0.08);
       const oGain = this.ctx.createGain();
-      oGain.gain.setValueAtTime(0.18, now + 0.003);
-      oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      oGain.gain.setValueAtTime(0.32, now + 0.003);
+      oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
       overtone.connect(oGain).connect(bus);
       overtone.start(now + 0.003);
-      overtone.stop(now + 0.24);
+      overtone.stop(now + 0.3);
 
       const shimmer = this.ctx.createOscillator();
       shimmer.type = 'sine';
       shimmer.frequency.setValueAtTime(3240, now + 0.006);
       const shGain = this.ctx.createGain();
-      shGain.gain.setValueAtTime(0.11, now + 0.006);
-      shGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+      shGain.gain.setValueAtTime(0.18, now + 0.006);
+      shGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
       shimmer.connect(shGain).connect(bus);
       shimmer.start(now + 0.006);
-      shimmer.stop(now + 0.22);
+      shimmer.stop(now + 0.28);
 
       // Sharp ballistic helmet-crack crunch transient
-      this.scheduleNoiseBurst(bus, 'bandpass', 4400, 1350, 1.5, now, 0.28, 0.046, 0.001);
-      this.scheduleNoiseBurst(bus, 'bandpass', 2150, 820, 1.4, now, 0.24, 0.062, 0.002);
-      this.scheduleClick(now + 0.004, 5100, 0.24, 0.024, bus);
+      this.scheduleNoiseBurst(bus, 'bandpass', 4400, 1350, 1.5, now, 0.48, 0.056, 0.001);
+      this.scheduleNoiseBurst(bus, 'bandpass', 2150, 820, 1.4, now, 0.38, 0.072, 0.002);
+      this.scheduleClick(now + 0.004, 5100, 0.36, 0.028, bus);
+
       if (kill) {
-        this.scheduleToneSweep(bus, 'sine', 195, 64, now, 0.1, 0.22, 0.13);
+        // Massive headshot-kill sub-bass slam + low brass punch
+        this.scheduleToneSweep(bus, 'sine', 160, 30, now, 0.24, 0.70, 0.28);
+        this.scheduleFilteredHorn(bus, 'sawtooth', 110, 82, 1200, 260, now, 0.22, 0.24, 0.01, 0.26);
       }
       return;
     }
 
-    this.scheduleClick(now, kill ? 620 : 880, kill ? 0.24 : 0.15, 0.04);
+    if (kill) {
+      // Thunderous kill-confirm slam: deep sub-bass drop + mid-chest thud + dual metallic chime + crunch
+      this.scheduleToneSweep(bus, 'sine', 135, 32, now, 0.21, 0.62, 0.24);
+      this.scheduleToneSweep(bus, 'triangle', 260, 68, now, 0.14, 0.48, 0.16);
+      this.scheduleNoiseBurst(bus, 'bandpass', 2600, 950, 1.35, now, 0.38, 0.07, 0.001);
+
+      const chime1 = this.ctx.createOscillator();
+      chime1.type = 'sine';
+      chime1.frequency.setValueAtTime(1320, now);
+      const c1Gain = this.ctx.createGain();
+      c1Gain.gain.setValueAtTime(0.34, now);
+      c1Gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      chime1.connect(c1Gain).connect(bus);
+      chime1.start(now);
+      chime1.stop(now + 0.24);
+
+      const chime2 = this.ctx.createOscillator();
+      chime2.type = 'triangle';
+      chime2.frequency.setValueAtTime(1980, now + 0.008);
+      const c2Gain = this.ctx.createGain();
+      c2Gain.gain.setValueAtTime(0.26, now + 0.008);
+      c2Gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      chime2.connect(c2Gain).connect(bus);
+      chime2.start(now + 0.008);
+      chime2.stop(now + 0.24);
+      return;
+    }
+
+    // Crisp non-kill hit tick + subtle body impact pop
+    this.scheduleClick(now, 1150, 0.26, 0.036, bus);
+    this.scheduleToneSweep(bus, 'sine', 180, 75, now, 0.055, 0.18, 0.068);
   }
 
   public playFootstep(
@@ -796,61 +838,61 @@ export class SoundEngine {
 
     switch (tier) {
       case 'ready': {
-        // Tense rising war-horn swell + sharp bolt-rack metallic snap (~0.55 s)
-        this.scheduleFilteredHorn(dest, 'sawtooth', 92, 138, 360, 920, now, 0.46, 0.22, 0.14, 0.54);
-        this.scheduleFilteredHorn(dest, 'triangle', 138, 207, 480, 1100, now + 0.04, 0.42, 0.16, 0.12, 0.5);
-        this.scheduleClick(now + 0.36, 2450, 0.18, 0.032, dest);
-        this.scheduleClick(now + 0.43, 3650, 0.22, 0.036, dest);
-        this.scheduleNoiseBurst(dest, 'bandpass', 2900, 1400, 1.8, now + 0.36, 0.12, 0.08, 0.003);
+        // Bold rising war-horn swell + sharp bolt-rack metallic snap (~0.55 s)
+        this.scheduleFilteredHorn(dest, 'sawtooth', 92, 138, 360, 920, now, 0.46, 0.34, 0.14, 0.54);
+        this.scheduleFilteredHorn(dest, 'triangle', 138, 207, 480, 1100, now + 0.04, 0.42, 0.24, 0.12, 0.5);
+        this.scheduleClick(now + 0.36, 2450, 0.28, 0.032, dest);
+        this.scheduleClick(now + 0.43, 3650, 0.34, 0.036, dest);
+        this.scheduleNoiseBurst(dest, 'bandpass', 2900, 1400, 1.8, now + 0.36, 0.18, 0.08, 0.003);
         break;
       }
       case 'kill': {
-        // Crisp low sub hit (82 -> 38 Hz) + faint steel tick (~0.16 s)
-        this.scheduleToneSweep(dest, 'sine', 82, 38, now, 0.13, 0.26, 0.155);
-        this.scheduleClick(now + 0.004, 2850, 0.09, 0.03, dest);
+        // Loud low sub punch (92 -> 34 Hz) + crisp steel tick (~0.19 s)
+        this.scheduleToneSweep(dest, 'sine', 92, 34, now, 0.16, 0.40, 0.19);
+        this.scheduleClick(now + 0.004, 2850, 0.15, 0.032, dest);
         break;
       }
       case 'headshot': {
-        // Sharp ominous metallic steel-anvil resonance + deep sub punch (~0.26 s)
-        this.scheduleToneSweep(dest, 'sine', 96, 34, now, 0.18, 0.3, 0.22);
+        // Commanding metallic steel-anvil resonance + deep sub punch (~0.28 s)
+        this.scheduleToneSweep(dest, 'sine', 96, 32, now, 0.20, 0.46, 0.25);
         const anvilPartials = [1180, 1840, 2920];
         for (let i = 0; i < anvilPartials.length; i++) {
           const osc = this.ctx.createOscillator();
           osc.type = i === 0 ? 'triangle' : 'sine';
           osc.frequency.setValueAtTime(anvilPartials[i], now);
-          osc.frequency.exponentialRampToValueAtTime(anvilPartials[i] * 0.96, now + 0.23);
+          osc.frequency.exponentialRampToValueAtTime(anvilPartials[i] * 0.96, now + 0.24);
           const g = this.ctx.createGain();
-          g.gain.setValueAtTime(0.14 - i * 0.03, now);
-          g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          g.gain.setValueAtTime(0.22 - i * 0.045, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
           osc.connect(g).connect(dest);
           osc.start(now);
-          osc.stop(now + 0.26);
+          osc.stop(now + 0.28);
         }
         break;
       }
       case 'multi': {
-        // Dramatic deep brass-sub power hit (~0.38 s)
-        this.scheduleToneSweep(dest, 'sine', 110, 32, now, 0.3, 0.32, 0.35);
-        this.scheduleFilteredHorn(dest, 'sawtooth', 110, 108, 1400, 340, now, 0.34, 0.2, 0.015, 0.37);
-        this.scheduleFilteredHorn(dest, 'sawtooth', 165, 162, 1600, 380, now, 0.34, 0.15, 0.015, 0.37);
+        // Dramatic loud deep brass-sub power hit (~0.40 s)
+        this.scheduleToneSweep(dest, 'sine', 110, 30, now, 0.32, 0.48, 0.38);
+        this.scheduleFilteredHorn(dest, 'sawtooth', 110, 108, 1400, 340, now, 0.36, 0.30, 0.015, 0.40);
+        this.scheduleFilteredHorn(dest, 'sawtooth', 165, 162, 1600, 380, now, 0.36, 0.23, 0.015, 0.40);
         break;
       }
       case 'legendary': {
-        // Massive low horn chord + booming sub drop (~0.62 s)
-        this.scheduleToneSweep(dest, 'sine', 98, 26, now, 0.52, 0.36, 0.58);
-        this.scheduleFilteredHorn(dest, 'sawtooth', 73.42, 72.5, 1100, 240, now, 0.56, 0.22, 0.03, 0.61);
-        this.scheduleFilteredHorn(dest, 'sawtooth', 110, 109, 1250, 280, now, 0.56, 0.18, 0.03, 0.61);
-        this.scheduleFilteredHorn(dest, 'triangle', 146.83, 146, 1400, 320, now, 0.54, 0.16, 0.03, 0.6);
-        this.scheduleClick(now + 0.008, 3400, 0.16, 0.04, dest);
+        // Massive booming low horn chord + sub drop (~0.64 s)
+        this.scheduleToneSweep(dest, 'sine', 98, 26, now, 0.54, 0.54, 0.62);
+        this.scheduleFilteredHorn(dest, 'sawtooth', 73.42, 72.5, 1100, 240, now, 0.58, 0.34, 0.03, 0.63);
+        this.scheduleFilteredHorn(dest, 'sawtooth', 110, 109, 1250, 280, now, 0.58, 0.27, 0.03, 0.63);
+        this.scheduleFilteredHorn(dest, 'triangle', 146.83, 146, 1400, 320, now, 0.56, 0.24, 0.03, 0.62);
+        this.scheduleClick(now + 0.008, 3400, 0.24, 0.04, dest);
         break;
       }
       case 'victory': {
-        // Triumphant bold brass fanfare chord (~0.9 s)
-        this.scheduleToneSweep(dest, 'sine', 73.42, 73.42, now, 0.8, 0.26, 0.86);
+        // Triumphant bold brass fanfare chord (~0.92 s)
+        this.scheduleToneSweep(dest, 'sine', 73.42, 73.42, now, 0.82, 0.40, 0.88);
         const chord = [146.83, 220.0, 293.66, 369.99];
         for (let i = 0; i < chord.length; i++) {
           const offset = i * 0.045;
-          const dur = 0.88 - offset;
+          const dur = 0.90 - offset;
           this.scheduleFilteredHorn(
             dest,
             i < 2 ? 'sawtooth' : 'triangle',
@@ -860,7 +902,7 @@ export class SoundEngine {
             620,
             now + offset,
             dur * 0.85,
-            0.16,
+            0.24,
             0.035,
             dur,
           );
@@ -869,9 +911,9 @@ export class SoundEngine {
       }
       case 'defeat': {
         // Dark somber falling low brass/sub drop (~0.85 s)
-        this.scheduleToneSweep(dest, 'sine', 76, 28, now, 0.72, 0.3, 0.82);
-        this.scheduleFilteredHorn(dest, 'sawtooth', 146.83, 116.54, 780, 190, now, 0.74, 0.18, 0.04, 0.84);
-        this.scheduleFilteredHorn(dest, 'sawtooth', 110.0, 82.41, 640, 150, now + 0.06, 0.7, 0.16, 0.04, 0.78);
+        this.scheduleToneSweep(dest, 'sine', 76, 28, now, 0.72, 0.44, 0.84);
+        this.scheduleFilteredHorn(dest, 'sawtooth', 146.83, 116.54, 780, 190, now, 0.74, 0.27, 0.04, 0.86);
+        this.scheduleFilteredHorn(dest, 'sawtooth', 110.0, 82.41, 640, 150, now + 0.06, 0.7, 0.24, 0.04, 0.80);
         break;
       }
     }
@@ -940,6 +982,7 @@ export class SoundEngine {
       this.weaponsSaturator,
       this.weaponsCompressor,
       this.weaponsGain,
+      this.announcerCompressor,
       this.announcerGain,
       this.ambientGain,
       this.musicGain,
@@ -983,7 +1026,7 @@ export class SoundEngine {
     this.masterGain.gain.value = Math.min(1, Math.max(0, this.volumes.master));
     this.weaponsGain.gain.value = Math.min(1, Math.max(0, this.volumes.weapons));
     if (this.announcerGain) {
-      this.announcerGain.gain.value = 0.9 * Math.min(1, Math.max(0, this.volumes.announcer));
+      this.announcerGain.gain.value = 1.35 * Math.min(1, Math.max(0, this.volumes.announcer));
     }
     this.ambientGain.gain.value = Math.min(1, Math.max(0, this.volumes.ambient));
     this.musicGain.gain.value = computeChannelGain(1, this.volumes.music);
