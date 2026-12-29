@@ -1484,79 +1484,75 @@ export class CombatVfxEngine {
   }
 
   /**
-   * 4b. High-contrast stylized crimson-amber tactical spark/energy hit burst on enemy body hits
-   * (zero realistic gore; fully pooled with zero per-hit allocations).
+   * 4b. Vivid crimson blood-splatter droplet & mist burst on enemy body/head hits
+   * (Point Blank style; fully pooled with zero per-hit allocations).
    */
   public spawnBodyImpactBurst(
     pos: THREE.Vector3,
     normal: THREE.Vector3,
     isHeadshot: boolean,
   ): void {
-    const sparkCount = isHeadshot ? 12 : 8;
-    const baseOpacity = this.reduceFlash ? 0.5 : 0.96;
+    const sparkCount = isHeadshot ? 24 : 16;
+    const baseOpacity = this.reduceFlash ? 0.55 : 0.98;
 
     for (let i = 0; i < sparkCount; i++) {
       const s = this.sparks.acquire();
       s.mesh.position.copy(pos);
-      const speed = (isHeadshot ? 3.2 : 2.2) + Math.random() * 2.8;
+      const speed = (isHeadshot ? 3.8 : 2.6) + Math.random() * 3.4;
       s.velocity.set(
-        normal.x * speed * 0.72 + (Math.random() - 0.5) * speed * 0.9,
-        Math.abs(normal.y) * 0.8 + 0.6 + Math.random() * 2.4,
-        normal.z * speed * 0.72 + (Math.random() - 0.5) * speed * 0.9,
+        normal.x * speed * 0.65 + (Math.random() - 0.5) * speed * 1.15,
+        Math.abs(normal.y) * 0.9 + 0.55 + Math.random() * 2.8,
+        normal.z * speed * 0.65 + (Math.random() - 0.5) * speed * 1.15,
       );
       s.kind = 'metal';
       s.age = 0;
-      s.maxAge = (isHeadshot ? 0.28 : 0.22) + Math.random() * 0.14;
-      s.gravityScale = 0.68;
-      s.drag = 2.6;
-      s.restitution = 0.2;
-      s.baseWidth = isHeadshot ? 1.15 : 0.9;
-      s.lengthFactor = 0.055;
-      s.maxLength = 0.42;
+      s.maxAge = (isHeadshot ? 0.52 : 0.34) + Math.random() * 0.18;
+      s.gravityScale = 1.15;
+      s.drag = 2.2;
+      s.restitution = 0.08;
+      s.baseWidth = isHeadshot ? 2.2 : 1.65;
+      s.lengthFactor = 0.068;
+      s.maxLength = 0.55;
       s.swirlPhase = 0;
       s.baseOpacity = baseOpacity;
-      s.material.blending = THREE.AdditiveBlending;
-      if (isHeadshot) {
-        s.material.uniforms.uColorHead.value.setRGB(1.9, 1.55, 0.72);
-        s.material.uniforms.uColorTail.value.setRGB(1.6, 0.14, 0.18);
-      } else {
-        s.material.uniforms.uColorHead.value.setRGB(1.65, 0.34, 0.28);
-        s.material.uniforms.uColorTail.value.setRGB(0.95, 0.05, 0.08);
-      }
+      s.material.blending = THREE.NormalBlending;
+      s.material.uniforms.uColorHead.value.setRGB(0.98, 0.04, 0.06);
+      s.material.uniforms.uColorTail.value.setRGB(0.45, 0.01, 0.02);
       s.material.uniforms.uOpacity.value = baseOpacity;
       s.mesh.visible = true;
       this.alignSpark(s, 1.0);
     }
 
-    // Crisp crimson energy mist puffs for readable hit confirmation at range
-    const puffCount = isHeadshot ? 3 : 2;
+    // Lush crimson blood-mist puffs for bold Point Blank hit confirmation
+    const puffCount = isHeadshot ? 9 : 6;
+    const bloodHex = [0xc80610, 0xe00a14, 0x8a0409];
     for (let i = 0; i < puffCount; i++) {
       const p = this.smokePuffs.acquire();
       p.sprite.position.set(
-        pos.x + (Math.random() - 0.5) * 0.12,
-        pos.y + (Math.random() - 0.5) * 0.12,
-        pos.z + (Math.random() - 0.5) * 0.12,
+        pos.x + (Math.random() - 0.5) * 0.22,
+        pos.y + (Math.random() - 0.5) * 0.22,
+        pos.z + (Math.random() - 0.5) * 0.22,
       );
-      p.material.color.setHex(isHeadshot && i === 0 ? 0xffcb52 : 0xd91822);
-      p.material.blending = THREE.AdditiveBlending;
+      p.material.color.setHex(bloodHex[i % bloodHex.length]);
+      p.material.blending = THREE.NormalBlending;
       p.material.rotation = Math.random() * Math.PI * 2;
-      p.startScale = isHeadshot ? 0.28 : 0.22;
-      p.endScale = isHeadshot ? 0.95 : 0.72;
+      p.startScale = isHeadshot ? 0.44 : 0.32;
+      p.endScale = isHeadshot ? 1.65 : 1.25;
       p.sprite.scale.set(p.startScale, p.startScale, 1);
       p.velocity.set(
-        normal.x * 0.55 + (Math.random() - 0.5) * 0.55,
-        0.5 + Math.random() * 0.65,
-        normal.z * 0.55 + (Math.random() - 0.5) * 0.55,
+        normal.x * 0.72 + (Math.random() - 0.5) * 0.85,
+        0.35 + Math.random() * 0.75,
+        normal.z * 0.72 + (Math.random() - 0.5) * 0.85,
       );
-      p.baseOpacity = (isHeadshot ? 0.62 : 0.5) * (this.reduceFlash ? 0.45 : 1.0);
+      p.baseOpacity = (isHeadshot ? 0.94 : 0.85) * (this.reduceFlash ? 0.5 : 1.0);
       p.material.opacity = p.baseOpacity;
       p.age = 0;
-      p.maxAge = 0.28 + Math.random() * 0.14;
-      p.spinSpeed = (Math.random() - 0.5) * 1.8;
+      p.maxAge = (isHeadshot ? 0.65 : 0.42) + Math.random() * 0.16;
+      p.spinSpeed = (Math.random() - 0.5) * 2.2;
       p.swirlPhase = Math.random() * Math.PI * 2;
-      p.swirlAmp = 0.18;
-      p.buoyancy = 0.4;
-      p.drag = 3.2;
+      p.swirlAmp = 0.22;
+      p.buoyancy = 0.15;
+      p.drag = 2.8;
       p.sprite.visible = true;
     }
   }

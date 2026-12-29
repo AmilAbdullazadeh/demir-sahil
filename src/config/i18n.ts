@@ -188,13 +188,13 @@ export const AZ = {
   },
 
   killBannerLabels: {
-    marksman: 'HEAD HUNTER!',
-    headshot: 'HEADSHOT!',
+    marksman: 'CHAIN HEAD SHOT',
+    headshot: 'HEAD SHOT',
     double: 'DOUBLE KILL!',
     triple: 'TRIPLE KILL!',
     storm: 'MEGA KILL!',
     collateral: 'PIERCING SHOT!',
-    silent: 'SILENT KILL!',
+    silent: 'KNIFE KILL',
     explosion: 'BOOM!',
     revenge: 'REVENGE!',
     streak5: 'UNSTOPPABLE!',

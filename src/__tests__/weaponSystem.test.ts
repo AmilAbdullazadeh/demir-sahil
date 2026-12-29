@@ -179,9 +179,9 @@ describe('WeaponSystem', () => {
     expect(ws.getActiveId()).toBe('burulgan');
     advance(ws, WEAPONS.burulgan.drawTime + 0.05);
 
-    // 1.25x red-dot ADS toggle
+    // 1.5x holographic ADS toggle (matches AUG A3)
     ws.update(baseInput({ adsPressed: true }));
-    expect(ws.getActiveZoom()).toBe(1.25);
+    expect(ws.getActiveZoom()).toBe(1.5);
     ws.update(baseInput({ adsPressed: true }));
     expect(ws.getActiveZoom()).toBe(1.0);
 
@@ -339,7 +339,7 @@ describe('ARI (burulgan) Single / Dual-Wield mode', () => {
 
     ws.update(baseInput({ adsPressed: true }));
     expect(ws.isAds()).toBe(true);
-    expect(ws.getActiveZoom()).toBe(1.25);
+    expect(ws.getActiveZoom()).toBe(1.5);
 
     ws.setBurulganDual(true, true);
     expect(ws.isAds()).toBe(false);

@@ -1858,8 +1858,8 @@ export class ViewmodelRig {
       this.leftRecoilPitch.impulse(1.02);
       this.leftRecoilYaw.impulse((Math.random() - 0.5) * 0.46);
       this.leftRecoilRoll.impulse(this.leftRecoilRollSign * 0.7);
-      this.leftMuzzleFlashTimer = 0.042;
-      this.leftMuzzleLight.intensity = this.reduceFlash ? 0 : 6.5;
+      this.leftMuzzleFlashTimer = 0.068;
+      this.leftMuzzleLight.intensity = this.reduceFlash ? 0 : 10.5;
 
       const leftRig = this.burulganDualLeft;
       leftRig.muzzleFlash.visible = !this.reduceFlash;
@@ -1867,8 +1867,8 @@ export class ViewmodelRig {
         this.brightenMuzzleFlash(leftRig.muzzleFlash);
       }
       leftRig.muzzleFlash.rotation.z = Math.random() * Math.PI * 2;
-      const jitter = 1.22 + Math.random() * 0.43;
-      leftRig.muzzleFlash.scale.set(jitter, jitter, 1.12 + Math.random() * 0.34);
+      const jitter = 1.65 + Math.random() * 0.45;
+      leftRig.muzzleFlash.scale.set(jitter, jitter, 1.38 + Math.random() * 0.38);
       leftRig.root.updateMatrixWorld(true);
       leftRig.muzzlePoint.getWorldPosition(this.tmpLeftMuzzlePos);
       this.leftMuzzleLight.position.copy(this.tmpLeftMuzzlePos);
@@ -1881,13 +1881,13 @@ export class ViewmodelRig {
     this.recoilRollSign = -this.recoilRollSign;
     this.slideKick = 1.0;
 
-    if (weaponId === 'leylek') {
+    if (weaponId === 'leylek' || weaponId === 'awm') {
       this.recoilZ.impulse(3.35 * zScale);
       this.recoilPitch.impulse(4.05 * angScale);
       this.recoilYaw.impulse((Math.random() - 0.5) * 0.68 * angScale);
       this.recoilRoll.impulse(this.recoilRollSign * 1.2 * angScale);
-      this.muzzleFlashTimer = 0.105;
-      this.muzzleLight.intensity = this.reduceFlash ? 0 : 8.5;
+      this.muzzleFlashTimer = 0.115;
+      this.muzzleLight.intensity = this.reduceFlash ? 0 : 13.0;
       this.charmVelX += 16;
       this.charmVelZ += (Math.random() - 0.5) * 10;
     } else if (weaponId === 'burulgan') {
@@ -1895,8 +1895,8 @@ export class ViewmodelRig {
       this.recoilPitch.impulse(1.02 * angScale);
       this.recoilYaw.impulse((Math.random() - 0.5) * 0.46 * angScale);
       this.recoilRoll.impulse(this.recoilRollSign * 0.7 * angScale);
-      this.muzzleFlashTimer = 0.042;
-      this.muzzleLight.intensity = this.reduceFlash ? 0 : 6.5;
+      this.muzzleFlashTimer = 0.068;
+      this.muzzleLight.intensity = this.reduceFlash ? 0 : 10.5;
       this.charmVelX += 6.5;
       this.charmVelZ += (Math.random() - 0.5) * 5.2;
     } else if (weaponId === 'caxmaq') {
@@ -1904,15 +1904,15 @@ export class ViewmodelRig {
       this.recoilPitch.impulse(2.85 * angScale);
       this.recoilYaw.impulse((Math.random() - 0.5) * 0.38 * angScale);
       this.recoilRoll.impulse(this.recoilRollSign * 0.76 * angScale);
-      this.muzzleFlashTimer = 0.048;
-      this.muzzleLight.intensity = this.reduceFlash ? 0 : 6.5;
+      this.muzzleFlashTimer = 0.072;
+      this.muzzleLight.intensity = this.reduceFlash ? 0 : 10.5;
     } else {
       this.recoilZ.impulse(2.15 * zScale);
       this.recoilPitch.impulse(1.65 * angScale);
       this.recoilYaw.impulse((Math.random() - 0.5) * 0.44 * angScale);
       this.recoilRoll.impulse(this.recoilRollSign * 0.95 * angScale);
-      this.muzzleFlashTimer = 0.052;
-      this.muzzleLight.intensity = this.reduceFlash ? 0 : 6.5;
+      this.muzzleFlashTimer = 0.078;
+      this.muzzleLight.intensity = this.reduceFlash ? 0 : 11.5;
       this.charmVelX += 10;
       this.charmVelZ += (Math.random() - 0.5) * 6.5;
     }
@@ -1923,9 +1923,9 @@ export class ViewmodelRig {
       this.brightenMuzzleFlash(rig.muzzleFlash);
     }
     rig.muzzleFlash.rotation.z = Math.random() * Math.PI * 2;
-    const isLeylekFlash = weaponId === 'leylek';
-    const jitter = isLeylekFlash ? 1.45 + Math.random() * 0.4 : 1.22 + Math.random() * 0.43;
-    rig.muzzleFlash.scale.set(jitter, jitter, 1.12 + Math.random() * 0.34);
+    const isHeavyFlash = weaponId === 'leylek' || weaponId === 'awm';
+    const jitter = isHeavyFlash ? 1.85 + Math.random() * 0.4 : 1.65 + Math.random() * 0.48;
+    rig.muzzleFlash.scale.set(jitter, jitter, 1.38 + Math.random() * 0.38);
 
     rig.root.updateMatrixWorld(true);
     rig.muzzlePoint.getWorldPosition(this.tmpMuzzlePos);

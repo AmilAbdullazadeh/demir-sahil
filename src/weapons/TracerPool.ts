@@ -607,9 +607,7 @@ export class TracerPool {
       m.sprite.visible = true;
     }
 
-    if (!isSniper) {
-      this.vfxEngine.spawnMuzzleBlastCone(origin, forwardDir, false);
-    }
+    this.vfxEngine.spawnMuzzleBlastCone(origin, forwardDir, isSniper);
   }
 
   public spawnSniperDustWave(origin: THREE.Vector3, forwardDir: THREE.Vector3): void {

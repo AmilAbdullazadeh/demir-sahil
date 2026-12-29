@@ -539,9 +539,9 @@ function createTexturedMuzzleFlash(
 
   const starMat = new THREE.MeshBasicMaterial({
     map: tex.muzzleFlashStarMap,
-    color: style === 'smg' ? 0xffe49e : 0xffd27a,
+    color: style === 'smg' ? 0xffcb52 : 0xffaa2b,
     transparent: true,
-    opacity: 0.96,
+    opacity: 0.98,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
@@ -549,17 +549,53 @@ function createTexturedMuzzleFlash(
   });
   mats.push(starMat);
 
-  const frontGeo = new THREE.PlaneGeometry(0.24 * scale, 0.24 * scale);
+  const frontGeo = new THREE.PlaneGeometry(0.42 * scale, 0.42 * scale);
   geos.push(frontGeo);
   const frontPlane = new THREE.Mesh(frontGeo, starMat);
   frontPlane.position.z = -0.02 * scale;
   group.add(frontPlane);
 
+  // Secondary rotated outer fiery flame star for thick volumetric muzzle blast
+  const flameOuterMat = new THREE.MeshBasicMaterial({
+    map: tex.muzzleFlashStarMap,
+    color: 0xff621a,
+    transparent: true,
+    opacity: 0.9,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+  mats.push(flameOuterMat);
+  const frontPlane2 = new THREE.Mesh(frontGeo, flameOuterMat);
+  frontPlane2.position.z = -0.03 * scale;
+  frontPlane2.rotation.z = Math.PI / 5;
+  frontPlane2.scale.setScalar(1.22);
+  group.add(frontPlane2);
+
+  // Hot incandescent white-yellow core
+  const coreMat = new THREE.MeshBasicMaterial({
+    map: tex.muzzleFlashStarMap,
+    color: 0xfff8d6,
+    transparent: true,
+    opacity: 0.98,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+  mats.push(coreMat);
+  const coreGeo = new THREE.PlaneGeometry(0.24 * scale, 0.24 * scale);
+  geos.push(coreGeo);
+  const corePlane = new THREE.Mesh(coreGeo, coreMat);
+  corePlane.position.z = -0.015 * scale;
+  group.add(corePlane);
+
   const jetMat = new THREE.MeshBasicMaterial({
     map: tex.muzzleFlashSideMap,
-    color: 0xffd98a,
+    color: 0xff8c2b,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.94,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
@@ -567,8 +603,8 @@ function createTexturedMuzzleFlash(
   });
   mats.push(jetMat);
 
-  const jetLen = style === 'brake' ? 0.34 * scale : style === 'smg' ? 0.2 * scale : 0.26 * scale;
-  const jetH = style === 'brake' ? 0.14 * scale : 0.1 * scale;
+  const jetLen = style === 'brake' ? 0.56 * scale : style === 'smg' ? 0.34 * scale : 0.44 * scale;
+  const jetH = style === 'brake' ? 0.24 * scale : 0.17 * scale;
   const jetGeo = new THREE.PlaneGeometry(jetLen, jetH);
   geos.push(jetGeo);
 

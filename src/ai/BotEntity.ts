@@ -1568,6 +1568,7 @@ export class BotEntity {
   public respawnTimer = 0;
   public spawnProtectionTimer = 0;
   public hitFlashTimer = 0;
+  public bloodStainTimer = 0;
   public muzzleFlashTimer = 0;
   public downAngle = 0;
   public walkPhase = 0;
@@ -2207,6 +2208,7 @@ export class BotEntity {
   public triggerHitFlash(duration = 0.14): void {
     this.hitFlashTimer = duration;
     this.prevHitFlashTimer = duration;
+    this.bloodStainTimer = 3.6;
     this.hitFlinchTimer = 0.16;
     this.hitFlinchSide = -this.hitFlinchSide;
   }
@@ -2328,6 +2330,7 @@ export class BotEntity {
     this.justLanded = false;
     this.hitFlashTimer = 0;
     this.prevHitFlashTimer = 0;
+    this.bloodStainTimer = 0;
     this.hitFlinchTimer = 0;
     this.prevMuzzleFlashTimer = 0;
 
@@ -2418,18 +2421,35 @@ export class BotEntity {
     if (this.hitFlashTimer > this.prevHitFlashTimer + 0.001) {
       this.hitFlinchTimer = 0.16;
       this.hitFlinchSide = -this.hitFlinchSide;
+      this.bloodStainTimer = Math.max(this.bloodStainTimer, 3.6);
     }
+    if (this.bloodStainTimer > 0) {
+      this.bloodStainTimer = Math.max(0, this.bloodStainTimer - dt);
+    }
+    const stainAmt = Math.min(1, this.bloodStainTimer / 3.6) * 0.45;
     if (this.hitFlashTimer > 0) {
       this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
       const amt = this.hitFlashTimer / TARGET_CONFIG.hitFlashDuration;
-      this.torsoMat.emissive.setHex(0xffffff);
-      this.torsoMat.emissiveIntensity = amt * 0.65;
-      this.headMat.emissive.setHex(0xffe19c);
-      this.headMat.emissiveIntensity = amt * 0.85;
+      const intensity = Math.max(stainAmt, amt * 1.15);
+      this.torsoMat.emissive.setHex(0xe00814);
+      this.torsoMat.emissiveIntensity = intensity;
+      this.headMat.emissive.setHex(0xff1422);
+      this.headMat.emissiveIntensity = Math.max(stainAmt * 0.9, amt * 1.25);
       if (this.glbInstance) {
         for (const m of this.glbInstance.materials) {
-          m.emissive.setHex(0xffffff);
-          m.emissiveIntensity = amt * 0.65;
+          m.emissive.setHex(0xe00814);
+          m.emissiveIntensity = intensity;
+        }
+      }
+    } else if (stainAmt > 0.01) {
+      this.torsoMat.emissive.setHex(0xb80610);
+      this.torsoMat.emissiveIntensity = stainAmt;
+      this.headMat.emissive.setHex(0xb80610);
+      this.headMat.emissiveIntensity = stainAmt * 0.85;
+      if (this.glbInstance) {
+        for (const m of this.glbInstance.materials) {
+          m.emissive.setHex(0xb80610);
+          m.emissiveIntensity = stainAmt;
         }
       }
     } else {

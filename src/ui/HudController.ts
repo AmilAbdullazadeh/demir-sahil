@@ -1,5 +1,6 @@
 import type {
   DamageIndicatorEvent,
+  DamageSourceWeapon,
   KillFeedEntry,
   MatchOutcome,
   MatchPhase,
@@ -83,6 +84,7 @@ import {
   renderStarSvg,
   renderTacticalKillCrestSvg,
   resolveKillCrestKind,
+  resolveTrayCrestKind,
 } from './RankBadges';
 
 export type HitMarkerKind = 'body' | 'head' | 'kill';
@@ -274,29 +276,52 @@ function renderBrushSlashSvg(): string {
     `<svg class="ds-ab-svg" viewBox="0 0 560 96" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">` +
       `<defs>` +
         `<linearGradient id="ds-ab-brush-main" x1="0%" y1="45%" x2="100%" y2="55%">` +
-          `<stop offset="0%" class="ds-ab-stop-deep" stop-opacity="0.96"/>` +
-          `<stop offset="18%" class="ds-ab-stop-mid" stop-opacity="0.96"/>` +
-          `<stop offset="56%" class="ds-ab-stop-bright" stop-opacity="0.92"/>` +
-          `<stop offset="86%" class="ds-ab-stop-deep" stop-opacity="0.62"/>` +
-          `<stop offset="100%" class="ds-ab-stop-deep" stop-opacity="0"/>` +
+          `<stop offset="0%" stop-color="#6e0206" stop-opacity="0.98"/>` +
+          `<stop offset="16%" stop-color="#b80a10" stop-opacity="0.96"/>` +
+          `<stop offset="52%" stop-color="#dc141c" stop-opacity="0.92"/>` +
+          `<stop offset="84%" stop-color="#7c0408" stop-opacity="0.72"/>` +
+          `<stop offset="100%" stop-color="#520204" stop-opacity="0"/>` +
         `</linearGradient>` +
         `<linearGradient id="ds-ab-brush-ribbon" x1="0%" y1="0%" x2="100%" y2="0%">` +
-          `<stop offset="0%" class="ds-ab-stop-deep" stop-opacity="0.88"/>` +
-          `<stop offset="35%" class="ds-ab-stop-bright" stop-opacity="0.92"/>` +
-          `<stop offset="82%" class="ds-ab-stop-accent" stop-opacity="0.68"/>` +
-          `<stop offset="100%" class="ds-ab-stop-accent" stop-opacity="0"/>` +
+          `<stop offset="0%" stop-color="#8c0408" stop-opacity="0.92"/>` +
+          `<stop offset="40%" stop-color="#e31a22" stop-opacity="0.92"/>` +
+          `<stop offset="82%" stop-color="#a8060c" stop-opacity="0.7"/>` +
+          `<stop offset="100%" stop-color="#5a0204" stop-opacity="0"/>` +
         `</linearGradient>` +
       `</defs>` +
       `<path d="M18,52 C14,34 32,21 56,19 C78,17 90,26 128,24 C205,20 315,28 422,40 C470,45 512,52 548,58 C496,55 446,53 386,55 C304,58 214,68 134,74 C88,78 48,79 28,67 C21,63 20,58 18,52 Z" fill="url(#ds-ab-brush-main)"/>` +
-      `<path d="M36,29 C70,18 118,15 178,20 C248,25 326,18 408,29 C456,35 500,44 532,50 C486,43 438,37 386,33 C312,27 238,32 162,28 C110,25 66,27 36,36 Z" fill="url(#ds-ab-brush-ribbon)" opacity="0.86"/>` +
-      `<path d="M22,63 C56,77 108,82 166,76 C248,68 338,62 426,60 C464,59 494,61 522,65 C484,65 444,65 398,68 C312,74 226,84 146,86 C92,87 46,82 22,63 Z" fill="url(#ds-ab-brush-ribbon)" opacity="0.72"/>` +
-      `<path d="M10,43 C20,39 30,41 44,39 C30,44 19,46 10,43 Z" class="ds-ab-bristle"/>` +
-      `<path d="M6,56 C22,52 40,51 64,53 C42,57 22,59 6,56 Z" class="ds-ab-bristle"/>` +
-      `<path d="M26,74 C46,74 72,72 102,71 C74,77 48,79 26,74 Z" class="ds-ab-bristle" opacity="0.78"/>` +
-      `<path d="M84,23 C182,19 294,25 416,38 C466,43 508,49 536,54" fill="none" class="ds-ab-rim-top" stroke-width="1.6" stroke-linecap="round" opacity="0.72"/>` +
-      `<path d="M52,72 C136,78 242,67 360,61 C416,58 462,59 498,63" fill="none" class="ds-ab-rim-bot" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/>` +
+      `<path d="M36,29 C70,18 118,15 178,20 C248,25 326,18 408,29 C456,35 500,44 532,50 C486,43 438,37 386,33 C312,27 238,32 162,28 C110,25 66,27 36,36 Z" fill="url(#ds-ab-brush-ribbon)" opacity="0.88"/>` +
+      `<path d="M22,63 C56,77 108,82 166,76 C248,68 338,62 426,60 C464,59 494,61 522,65 C484,65 444,65 398,68 C312,74 226,84 146,86 C92,87 46,82 22,63 Z" fill="url(#ds-ab-brush-ribbon)" opacity="0.78"/>` +
+      `<path d="M8,43 C22,38 34,40 48,38 C32,44 19,46 8,43 Z" fill="#8f0408"/>` +
+      `<path d="M4,56 C22,52 44,51 68,53 C44,57 22,59 4,56 Z" fill="#b0080e"/>` +
+      `<circle cx="42" cy="14" r="3.4" fill="#b80a10"/>` +
+      `<circle cx="96" cy="84" r="2.8" fill="#c81018"/>` +
+      `<circle cx="152" cy="11" r="2.2" fill="#e0161e"/>` +
+      `<circle cx="248" cy="85" r="2.6" fill="#9c050a"/>` +
+      `<circle cx="332" cy="16" r="2.1" fill="#c80e16"/>` +
+      `<circle cx="418" cy="79" r="3.0" fill="#a8080e"/>` +
+      `<circle cx="496" cy="36" r="2.2" fill="#d41218"/>` +
+      `<circle cx="28" cy="78" r="2.0" fill="#8a0408"/>` +
     `</svg>`
   );
+}
+
+function renderKillFeedWeaponSvg(weapon: DamageSourceWeapon): string {
+  switch (weapon) {
+    case 'qargi':
+      return `<svg class="ds-kf-wpn-svg" viewBox="0 0 64 24" aria-hidden="true"><path d="M4,10 L18,9 L22,6 L38,6 L42,9 L58,9 L60,11 L52,12 L48,14 L44,14 L41,21 L37,21 L38,14 L32,14 L30,18 L27,18 L28,14 L21,14 L18,21 L12,21 L14,14 L4,14 Z" fill="#0d1115" stroke="#eef2f5" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+    case 'burulgan':
+      return `<svg class="ds-kf-wpn-svg" viewBox="0 0 64 24" aria-hidden="true"><path d="M6,10 L16,10 L18,7 L40,7 L43,10 L56,10 L56,13 L45,13 L43,17 L39,17 L38,13 L30,13 L26,22 L21,21 L24,13 L18,13 L16,19 L12,19 L13,13 L6,13 Z" fill="#0d1115" stroke="#eef2f5" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+    case 'awm':
+    case 'leylek':
+      return `<svg class="ds-kf-wpn-svg sniper" viewBox="0 0 68 24" aria-hidden="true"><path d="M2,13 L16,11 L22,9 L38,9 L40,10 L65,10 L66,12 L42,13 L38,14 L34,14 L32,19 L29,19 L30,14 L20,14 L17,19 L13,19 L13,14 L2,16 Z" fill="#0d1115" stroke="#eef2f5" stroke-width="1.3" stroke-linejoin="round"/><rect x="24" y="4" width="16" height="4" rx="1" fill="#0d1115" stroke="#eef2f5" stroke-width="1.2"/></svg>`;
+    case 'caxmaq':
+      return `<svg class="ds-kf-wpn-svg pistol" viewBox="0 0 42 24" aria-hidden="true"><path d="M6,8 L34,8 L35,12 L24,12 L21,21 L15,21 L17,12 L6,12 Z" fill="#0d1115" stroke="#eef2f5" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+    case 'qarmaq':
+      return `<svg class="ds-kf-wpn-svg knife" viewBox="0 0 48 24" aria-hidden="true"><path d="M6,17 L14,13 C22,9 32,5 43,6 C41,11 35,15 26,16 C20,16 17,17 15,17 L9,20 Z" fill="#0d1115" stroke="#eef2f5" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+    case 'qumbara':
+      return `<svg class="ds-kf-wpn-svg nade" viewBox="0 0 32 24" aria-hidden="true"><rect x="13" y="3" width="6" height="4" fill="#0d1115" stroke="#eef2f5" stroke-width="1.2"/><ellipse cx="16" cy="14" rx="6.5" ry="7.5" fill="#0d1115" stroke="#eef2f5" stroke-width="1.4"/></svg>`;
+  }
 }
 
 function renderReadyFlareSvg(): string {
@@ -397,32 +422,47 @@ function renderDamageVignetteSvg(): string {
     `<svg class="ds-dv-svg" viewBox="0 0 1280 720" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">` +
       `<defs>` +
         `<radialGradient id="ds-dv-radial" cx="50%" cy="50%" r="64%">` +
-          `<stop offset="56%" stop-color="#9c0b10" stop-opacity="0"/>` +
-          `<stop offset="86%" stop-color="#b81116" stop-opacity="0.42"/>` +
-          `<stop offset="100%" stop-color="#7a070b" stop-opacity="0.88"/>` +
+          `<stop offset="52%" stop-color="#8a0408" stop-opacity="0"/>` +
+          `<stop offset="80%" stop-color="#b80c12" stop-opacity="0.46"/>` +
+          `<stop offset="100%" stop-color="#6e0306" stop-opacity="0.92"/>` +
         `</radialGradient>` +
-        `<linearGradient id="ds-dv-edge-top" x1="0%" y1="0%" x2="0%" y2="100%">` +
-          `<stop offset="0%" stop-color="#d91e22" stop-opacity="0.78"/>` +
-          `<stop offset="100%" stop-color="#9c0b10" stop-opacity="0"/>` +
-        `</linearGradient>` +
-        `<linearGradient id="ds-dv-edge-bot" x1="0%" y1="100%" x2="0%" y2="0%">` +
-          `<stop offset="0%" stop-color="#d91e22" stop-opacity="0.78"/>` +
-          `<stop offset="100%" stop-color="#9c0b10" stop-opacity="0"/>` +
-        `</linearGradient>` +
       `</defs>` +
       `<rect width="1280" height="720" fill="url(#ds-dv-radial)"/>` +
-      `<polygon points="0,0 320,0 140,86 0,210" fill="url(#ds-dv-edge-top)" opacity="0.62"/>` +
-      `<polygon points="1280,0 960,0 1140,86 1280,210" fill="url(#ds-dv-edge-top)" opacity="0.62"/>` +
-      `<polygon points="0,720 320,720 140,634 0,510" fill="url(#ds-dv-edge-bot)" opacity="0.62"/>` +
-      `<polygon points="1280,720 960,720 1140,634 1280,510" fill="url(#ds-dv-edge-bot)" opacity="0.62"/>` +
-      `<path d="M0,18 L180,18 L142,30 L12,30 L12,160 L0,196 Z" fill="#ff2c24" opacity="0.58"/>` +
-      `<path d="M1280,18 L1100,18 L1138,30 L1268,30 L1268,160 L1280,196 Z" fill="#ff2c24" opacity="0.58"/>` +
-      `<path d="M0,702 L180,702 L142,690 L12,690 L12,560 L0,524 Z" fill="#ff2c24" opacity="0.58"/>` +
-      `<path d="M1280,702 L1100,702 L1138,690 L1268,690 L1268,560 L1280,524 Z" fill="#ff2c24" opacity="0.58"/>` +
-      `<polyline points="42,102 118,48" stroke="#ff5245" stroke-width="2.5" stroke-linecap="round" opacity="0.55"/>` +
-      `<polyline points="1238,102 1162,48" stroke="#ff5245" stroke-width="2.5" stroke-linecap="round" opacity="0.55"/>` +
-      `<polyline points="42,618 118,672" stroke="#ff5245" stroke-width="2.5" stroke-linecap="round" opacity="0.55"/>` +
-      `<polyline points="1238,618 1162,672" stroke="#ff5245" stroke-width="2.5" stroke-linecap="round" opacity="0.55"/>` +
+      // Top-left organic blood splatter
+      `<path d="M0,0 L340,0 C285,36 228,18 190,62 C164,92 146,66 112,118 C82,162 46,184 0,255 Z" fill="#780408" opacity="0.86"/>` +
+      `<path d="M0,0 L260,0 C222,28 175,38 140,78 C98,125 60,136 0,205 Z" fill="#be0c14" opacity="0.78"/>` +
+      `<path d="M40,18 C95,14 148,46 184,82 C132,70 80,58 34,94 C18,62 24,38 40,18 Z" fill="#e61a22" opacity="0.52"/>` +
+      // Top-right organic blood splatter
+      `<path d="M1280,0 L940,0 C996,34 1060,24 1094,68 C1126,110 1152,82 1184,132 C1214,178 1244,200 1280,268 Z" fill="#780408" opacity="0.86"/>` +
+      `<path d="M1280,0 L1020,0 C1062,32 1110,44 1146,84 C1184,126 1222,146 1280,218 Z" fill="#be0c14" opacity="0.78"/>` +
+      // Bottom-left organic blood splatter
+      `<path d="M0,720 L355,720 C295,686 244,698 198,648 C164,612 132,638 100,588 C68,538 36,506 0,432 Z" fill="#780408" opacity="0.88"/>` +
+      `<path d="M0,720 L270,720 C228,690 182,672 142,630 C100,584 58,568 0,488 Z" fill="#be0c14" opacity="0.8"/>` +
+      // Bottom-right organic blood splatter
+      `<path d="M1280,720 L920,720 C988,684 1044,700 1088,646 C1124,602 1158,632 1192,580 C1222,534 1248,500 1280,425 Z" fill="#780408" opacity="0.88"/>` +
+      `<path d="M1280,720 L1008,720 C1054,686 1102,674 1140,628 C1180,580 1224,558 1280,478 Z" fill="#be0c14" opacity="0.8"/>` +
+      // Mid-edge splatter streaks
+      `<path d="M0,295 C42,302 68,324 58,360 C48,396 30,410 0,420 Z" fill="#a80810" opacity="0.62"/>` +
+      `<path d="M1280,285 C1238,295 1214,322 1226,362 C1236,396 1252,412 1280,424 Z" fill="#a80810" opacity="0.62"/>` +
+      `<path d="M460,0 C515,28 575,18 618,46 C552,40 492,38 424,22 Z" fill="#be0c14" opacity="0.56"/>` +
+      `<path d="M680,720 C735,692 795,700 842,674 C775,682 715,682 642,698 Z" fill="#be0c14" opacity="0.58"/>` +
+      // Scattered crimson droplets around the screen perimeter
+      `<circle cx="178" cy="148" r="7" fill="#be0c14" opacity="0.82"/>` +
+      `<circle cx="216" cy="108" r="4.5" fill="#e61a22" opacity="0.78"/>` +
+      `<circle cx="110" cy="242" r="6" fill="#9c050a" opacity="0.76"/>` +
+      `<circle cx="1096" cy="152" r="7.5" fill="#be0c14" opacity="0.82"/>` +
+      `<circle cx="1044" cy="102" r="4.2" fill="#e61a22" opacity="0.78"/>` +
+      `<circle cx="1174" cy="248" r="5.5" fill="#9c050a" opacity="0.76"/>` +
+      `<circle cx="192" cy="568" r="8" fill="#be0c14" opacity="0.84"/>` +
+      `<circle cx="242" cy="608" r="4.8" fill="#e61a22" opacity="0.8"/>` +
+      `<circle cx="108" cy="468" r="6" fill="#9c050a" opacity="0.78"/>` +
+      `<circle cx="1082" cy="566" r="8.2" fill="#be0c14" opacity="0.84"/>` +
+      `<circle cx="1032" cy="614" r="4.8" fill="#e61a22" opacity="0.8"/>` +
+      `<circle cx="1168" cy="462" r="6.2" fill="#9c050a" opacity="0.78"/>` +
+      `<circle cx="388" cy="68" r="4.5" fill="#d41218" opacity="0.72"/>` +
+      `<circle cx="892" cy="64" r="4.2" fill="#d41218" opacity="0.72"/>` +
+      `<circle cx="376" cy="656" r="5.0" fill="#d41218" opacity="0.74"/>` +
+      `<circle cx="912" cy="662" r="4.8" fill="#d41218" opacity="0.74"/>` +
     `</svg>`
   );
 }
@@ -1447,10 +1487,14 @@ export class HudController {
   }
 
   public triggerAdsMuzzleGlow(tintHex = '#ff9a38'): void {
-    const strength = this.settings.reduceFlash ? 0.35 : 0.92;
-    this.reflexMuzzleGlow.style.background = `radial-gradient(ellipse 68% 90% at 50% 108%, ${tintHex} 0%, rgba(255, 82, 48, 0.38) 46%, rgba(0, 0, 0, 0) 76%)`;
+    const strength = this.settings.reduceFlash ? 0.38 : 0.98;
+    // Point Blank twin V-shaped fiery orange-gold muzzle flash erupting inside EOTech glass window
+    this.reflexMuzzleGlow.style.background =
+      `radial-gradient(ellipse 30% 88% at 37% 106%, #fffbe0 0%, ${tintHex} 34%, rgba(255, 86, 18, 0.45) 66%, rgba(0, 0, 0, 0) 100%), ` +
+      `radial-gradient(ellipse 30% 88% at 63% 106%, #fffbe0 0%, ${tintHex} 34%, rgba(255, 86, 18, 0.45) 66%, rgba(0, 0, 0, 0) 100%), ` +
+      `radial-gradient(ellipse 56% 52% at 50% 108%, rgba(255, 224, 140, 0.72) 0%, rgba(255, 108, 22, 0.32) 55%, rgba(0, 0, 0, 0) 100%)`;
     this.reflexMuzzleGlow.style.opacity = String(strength);
-    this.reflexGlowTimer = 0.12;
+    this.reflexGlowTimer = 0.14;
   }
 
   public showAnnouncerBanner(
@@ -1552,7 +1596,7 @@ export class HudController {
       this.starRowEl.innerHTML = stars
         .map((s, idx) => {
           const iconSize = s.variant === 'grand' ? 36 : 34;
-          const kind = resolveKillCrestKind(s.variant, s.effect);
+          const kind = resolveTrayCrestKind(s.variant, s.effect);
           return `<div class="ds-star-slot var-${s.variant} kind-${kind} ${idx === stars.length - 1 ? 'drop' : ''} ${s.effect !== 'none' ? `fx-${s.effect}` : ''}">${renderTacticalKillCrestSvg(kind, iconSize, 'tray_silver')}</div>`;
         })
         .join('');
@@ -1790,20 +1834,32 @@ export class HudController {
       this.lastFeedSignature = sig;
       this.killFeedEl.innerHTML = snap.killFeed
         .map((e) => {
-          const wName = AZ.weapons[e.weapon]?.name ?? e.weapon.toUpperCase();
-          const hs = e.headshot ? ' <span class="ds-kf-hs">★</span>' : '';
-          return `<div class="ds-kf-row"><span class="${e.killerTeam}">${e.killerName}</span><span class="ds-kf-wpn">${wName}${hs}</span><span class="${e.victimTeam}">${e.victimName}</span></div>`;
+          const wSvg = renderKillFeedWeaponSvg(e.weapon);
+          let stamp = '';
+          if (e.headshot) {
+            stamp = `<span class="ds-kf-stamp hs">HEAD<br/>SHOT</span>`;
+          } else if (e.weapon === 'awm' || e.weapon === 'leylek') {
+            stamp = `<span class="ds-kf-stamp sniper">SNIPER</span>`;
+          } else if (e.weapon === 'qarmaq') {
+            stamp = `<span class="ds-kf-stamp knife">KNIFE</span>`;
+          } else if (e.weapon === 'qumbara') {
+            stamp = `<span class="ds-kf-stamp boom">BOOM</span>`;
+          }
+          return `<div class="ds-kf-row"><span class="ds-kf-name ${e.killerTeam}">${escapeHtml(e.killerName)}</span><span class="ds-kf-wpn-wrap">${wSvg}${stamp}</span><span class="ds-kf-name ${e.victimTeam}">${escapeHtml(e.victimName)}</span></div>`;
         })
         .join('');
     }
 
     const inActiveView = snap.phase === 'playing' || this.poliqonVisible;
+    this.killFeedEl.classList.toggle('hidden', !inActiveView);
     this.camModeBtn.classList.toggle('hidden', !inActiveView);
     const isExternalCam = this.cameraMode !== 'first';
+    const isReflexWeapon =
+      snap.weaponId === 'qargi' || (snap.weaponId === 'burulgan' && !snap.burulganDual);
     const showReflexAds =
       !isExternalCam &&
       snap.isAds &&
-      snap.weaponId === 'qargi' &&
+      isReflexWeapon &&
       !snap.isSniperScoped &&
       snap.alive &&
       inActiveView;
@@ -1857,7 +1913,7 @@ export class HudController {
 
     const hpRatio = snap.hp / Math.max(1, snap.maxHp);
     if (this.damageFlash > 0) {
-      this.damageFlash = Math.max(0, this.damageFlash - dt * 2.1);
+      this.damageFlash = Math.max(0, this.damageFlash - dt * 1.15);
     }
     if (this.healFlash > 0) {
       this.healFlash = Math.max(0, this.healFlash - dt * 1.9);
@@ -1865,12 +1921,12 @@ export class HudController {
     this.healVignette.style.opacity = (inActiveView && snap.alive ? this.healFlash : 0).toFixed(2);
     let vignetteOpacity = 0;
     if (inActiveView && snap.alive) {
-      if (inMatch && hpRatio < 0.4) {
+      if (inMatch && hpRatio < 0.45) {
         this.damagePulseClock += dt * (this.settings.reduceFlash ? 1.8 : 4.2);
-        const lowFactor = 1 - hpRatio / 0.4;
+        const lowFactor = 1 - hpRatio / 0.45;
         const pulse = this.settings.reduceFlash
-          ? 0.25 + lowFactor * 0.2
-          : 0.28 + lowFactor * 0.44 + Math.sin(this.damagePulseClock) * 0.08;
+          ? 0.28 + lowFactor * 0.22
+          : 0.32 + lowFactor * 0.48 + Math.sin(this.damagePulseClock) * 0.08;
         vignetteOpacity = Math.max(vignetteOpacity, pulse);
       }
       if (this.damageFlash > 0) {
@@ -2828,7 +2884,14 @@ export class HudController {
             <div class="ds-reflex-glass">
               <div class="ds-reflex-glare"></div>
               <div class="ds-reflex-muzzle-glow"></div>
-              <div class="ds-reflex-dot"></div>
+              <svg class="ds-reflex-reticle-svg" viewBox="0 0 80 80" width="54" height="54" aria-hidden="true">
+                <circle cx="40" cy="40" r="14" fill="none" stroke="#ff5e2b" stroke-width="2.2" />
+                <line x1="40" y1="20" x2="40" y2="29" stroke="#ff7a33" stroke-width="2.2" stroke-linecap="round" />
+                <line x1="40" y1="51" x2="40" y2="60" stroke="#ff7a33" stroke-width="2.2" stroke-linecap="round" />
+                <line x1="20" y1="40" x2="29" y2="40" stroke="#ff7a33" stroke-width="2.2" stroke-linecap="round" />
+                <line x1="51" y1="40" x2="60" y2="40" stroke="#ff7a33" stroke-width="2.2" stroke-linecap="round" />
+                <circle cx="40" cy="40" r="2.4" fill="#ffe299" />
+              </svg>
             </div>
             <div class="ds-reflex-base">
               <span class="ds-reflex-screw left"></span>

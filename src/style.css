@@ -278,40 +278,94 @@ canvas {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
 
-/* ── Kill Feed ──────────────────────────────────────────────────────────── */
+/* ── Kill Feed (Point Blank silhouette + diagonal stamps) ─────────────── */
 .ds-killfeed {
   position: absolute;
-  top: 14px;
-  right: 14px;
+  top: 108px;
+  right: 16px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 8px;
   align-items: flex-end;
+  pointer-events: none;
+  z-index: 12;
 }
 
 .ds-kf-row {
   display: flex;
   align-items: center;
-  gap: 7px;
-  background: rgba(17, 24, 28, 0.82);
-  border: 1px solid rgba(237, 232, 220, 0.16);
+  gap: 8px;
+  background: linear-gradient(90deg, rgba(12, 16, 20, 0.25) 0%, rgba(12, 16, 20, 0.72) 22%, rgba(12, 16, 20, 0.72) 82%, rgba(12, 16, 20, 0.25) 100%);
+  border: 1px solid rgba(237, 232, 220, 0.14);
   border-radius: 4px;
-  padding: 4px 10px;
+  padding: 4px 12px;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 800;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
 }
 
-.ds-kf-row .alpha { color: #54ebd6; }
-.ds-kf-row .bravo { color: #ff7759; }
-.ds-kf-wpn {
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  color: rgba(237, 232, 220, 0.72);
-  background: rgba(255, 255, 255, 0.08);
-  padding: 1px 6px;
-  border-radius: 3px;
+.ds-kf-name.alpha { color: #ff8e80; }
+.ds-kf-name.bravo { color: #7cc6ff; }
+.ds-kf-wpn-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 58px;
+  height: 26px;
 }
-.ds-kf-hs { color: var(--signal-yellow); }
+.ds-kf-wpn-svg {
+  width: 56px;
+  height: 22px;
+  display: block;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
+}
+.ds-kf-wpn-svg.pistol { width: 38px; }
+.ds-kf-wpn-svg.knife { width: 44px; }
+.ds-kf-wpn-svg.nade { width: 26px; }
+.ds-kf-stamp {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -44%) rotate(-12deg);
+  font-size: 10px;
+  line-height: 0.92;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow:
+    -1px -1px 0 #1f0505,
+    1px -1px 0 #1f0505,
+    -1px 1px 0 #1f0505,
+    1px 1px 0 #1f0505,
+    0 2px 6px rgba(0, 0, 0, 0.95);
+}
+.ds-kf-stamp.hs {
+  color: #ffd03a;
+  font-size: 11px;
+  padding: 2px 4px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(220, 20, 26, 0.55) 0%, rgba(220, 20, 26, 0.0) 72%);
+  box-shadow: 0 0 0 1.5px rgba(235, 30, 36, 0.78);
+}
+.ds-kf-stamp.sniper {
+  color: #8ee6ff;
+  top: 60%;
+  font-size: 9px;
+}
+.ds-kf-stamp.knife {
+  color: #5eead4;
+  top: 62%;
+  font-size: 9px;
+}
+.ds-kf-stamp.boom {
+  color: #ff9c42;
+  top: 62%;
+  font-size: 9px;
+}
 
 /* ── Crosshair ──────────────────────────────────────────────────────────── */
 .ds-crosshair {
@@ -506,14 +560,25 @@ canvas {
 }
 .ds-reflex-muzzle-glow {
   position: absolute;
-  left: -8%;
-  right: -8%;
+  left: -10%;
+  right: -10%;
   bottom: -14%;
-  height: 46%;
+  height: 62%;
   opacity: 0;
   pointer-events: none;
   mix-blend-mode: screen;
-  filter: blur(8px);
+  filter: blur(6px);
+}
+.ds-reflex-reticle-svg {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  filter:
+    drop-shadow(0 0 4px #ffffff)
+    drop-shadow(0 0 10px #ff5420)
+    drop-shadow(0 0 18px rgba(255, 80, 20, 0.72));
 }
 .ds-reflex-dot {
   position: absolute;
@@ -1894,14 +1959,14 @@ canvas {
 /* ── Bottom-Center 3D Star Kill Medal Strip ─────────────────────────────── */
 .ds-star-hud {
   position: absolute;
-  left: 50%;
-  right: auto;
+  left: auto;
+  right: 256px;
   bottom: 18px;
-  transform: translateX(-50%);
+  transform: none;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 5px;
+  align-items: flex-end;
+  gap: 4px;
   pointer-events: none;
   z-index: 10;
 }
@@ -1922,27 +1987,26 @@ canvas {
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  min-width: 56px;
-  padding: 4px 12px;
-  border-radius: 7px;
-  background: linear-gradient(180deg, rgba(16, 20, 24, 0.72) 0%, rgba(8, 10, 14, 0.86) 100%);
-  border: 1px solid rgba(210, 220, 232, 0.24);
-  border-bottom: 2px solid rgba(214, 224, 236, 0.48);
-  box-shadow:
-    0 8px 22px rgba(0, 0, 0, 0.62),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  justify-content: flex-end;
+  flex-direction: row-reverse;
+  gap: 6px;
+  min-height: 42px;
+  min-width: 44px;
+  padding: 2px 4px;
+  border-radius: 6px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 .ds-star-bar.empty {
   display: none !important;
 }
 .ds-star-row {
   display: flex;
+  flex-direction: row-reverse;
   align-items: center;
-  justify-content: center;
-  gap: 4px;
+  justify-content: flex-start;
+  gap: 3px;
   padding: 2px 4px;
   border-radius: 6px;
   transition: box-shadow 0.2s ease, background 0.2s ease;

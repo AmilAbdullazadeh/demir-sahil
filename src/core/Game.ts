@@ -9,6 +9,7 @@ import { HeroShowcaseStage } from '../character/HeroShowcaseStage';
 import type {
   DamageIndicatorEvent,
   DamageSourceWeapon,
+  KillFeedEntry,
   MiniMapEntity,
   ScoreboardRow,
 } from '../combat/CombatTypes';
@@ -165,6 +166,8 @@ export class Game {
   private readonly medkitHealDuration = 1.15;
   private readonly medkitHealPct = 0.40;
   private poliqonDemoStars: { id: number; variant: StarVariant; effect: StarEffect }[] = [];
+  private poliqonDemoKillFeed: KillFeedEntry[] = [];
+  private poliqonDemoFeedId = 9000;
   private poliqonDemoNextStarId = 1;
   private poliqonDemoStreak = 0;
   private poliqonDemoGrand = 0;
@@ -1213,6 +1216,7 @@ export class Game {
     this.showcaseState.active = false;
     this.poliqonActive = true;
     this.poliqonDemoStars = [];
+    this.poliqonDemoKillFeed = [];
     this.poliqonDemoStreak = 0;
     this.poliqonDemoGrand = 0;
     this.poliqonGrenadeRefill = 0;
@@ -1501,11 +1505,29 @@ export class Game {
       effect,
       this.poliqonDemoStreak,
     );
-    this.viewmodel?.triggerKillStar(
-      collapsed ? 'grand' : variant,
-      effect,
-      eventId === 'headshot' || eventId === 'marksman',
-    );
+    const demoWeapon: DamageSourceWeapon =
+      eventId === 'silent'
+        ? 'qarmaq'
+        : eventId === 'explosion'
+          ? 'qumbara'
+          : eventId === 'marksman' || eventId === 'collateral'
+            ? 'awm'
+            : this.weapons.getActiveId();
+    this.poliqonDemoKillFeed.unshift({
+      id: this.poliqonDemoFeedId++,
+      killerId: PLAYER_ID,
+      killerName: this.getPlayerDisplayName(),
+      killerTeam: 'alpha',
+      victimId: 'demo-target',
+      victimName: eventId === 'marksman' ? 'SNIPER-6' : 'TARGET-1',
+      victimTeam: 'bravo',
+      weapon: demoWeapon,
+      headshot: eventId === 'headshot' || eventId === 'marksman',
+      remainingSeconds: 480,
+    });
+    if (this.poliqonDemoKillFeed.length > 5) {
+      this.poliqonDemoKillFeed.length = 5;
+    }
     this.announcer.announceOne({
       id: eventId,
       text: def.voiceText,
@@ -1721,7 +1743,6 @@ export class Game {
         kRes.effect,
         kRes.currentStreak,
       );
-      this.viewmodel?.triggerKillStar(badgeVar, kRes.effect, headshot);
     }
 
     this.announcer.announceBatch(
@@ -2161,18 +2182,23 @@ export class Game {
           );
         }
       } else {
+        const activeWpn = this.weapons.getActiveId();
+        const isReflexZoom =
+          (activeWpn === 'qargi' || (activeWpn === 'burulgan' && !this.weapons.isBurulganDual())) &&
+          (this.weapons.isAds() || (this.debugReflexPreview && activeWpn === 'qargi'));
         const hideForScope =
           (!this.poliqonActive && this.match.getPhase() === 'setup') ||
           !pAlive ||
           this.cameraMode !== 'first' ||
+          isReflexZoom ||
           (this.weapons.isSniperScoped() && this.worldCamera.fov < this.settings.fov * 0.45);
         const animState = this.weapons.getAnimState();
         this.viewmodel.update(
           simDt,
-          this.weapons.getActiveId(),
+          activeWpn,
           animState,
           this.weapons.getAnimProgress(),
-          this.weapons.isAds() || (this.debugReflexPreview && this.weapons.getActiveId() === 'qargi'),
+          this.weapons.isAds() || (this.debugReflexPreview && activeWpn === 'qargi'),
           hideForScope,
           this.player.getHorizontalSpeed(),
           this.player.isGrounded(),
@@ -2632,7 +2658,9 @@ export class Game {
         this.settings.reduceShake,
       );
     }
-    if (shot.weaponId === 'qargi' && (this.weapons.isAds() || this.debugReflexPreview)) {
+    const isReflexShot =
+      shot.weaponId === 'qargi' || (shot.weaponId === 'burulgan' && !this.weapons.isBurulganDual());
+    if (isReflexShot && (this.weapons.isAds() || this.debugReflexPreview)) {
       this.hud.triggerAdsMuzzleGlow(this.viewmodel.getActiveMuzzleTintHex());
     }
 
@@ -3261,7 +3289,7 @@ export class Game {
       bravoScore: scores.bravo,
       scoreLimit: scores.limit,
       timeRemaining: this.match.getTimeRemaining(),
-      killFeed: this.match.getKillFeed(),
+      killFeed: this.poliqonActive ? this.poliqonDemoKillFeed : this.match.getKillFeed(),
       playerYaw: this.player.getYaw(),
       damageIndicators: this.damageIndicators,
       playerX: this.player.getFeetPosition().x,

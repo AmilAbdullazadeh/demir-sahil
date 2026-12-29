@@ -385,7 +385,7 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
     emptyReloadTime: 2.25,
     drawTime: 0.30,
     inspectTime: 1.6,
-    zoomLevels: [1.25],
+    zoomLevels: [1.5],
     adsTransitionTime: 0.10,
     moveSpeedMultiplier: 1.06,
     hipSpreadDeg: 0.78,

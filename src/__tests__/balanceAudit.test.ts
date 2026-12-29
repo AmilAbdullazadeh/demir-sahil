@@ -54,7 +54,7 @@ describe('Balance Audit — DƏMİR SAHİL Specification', () => {
     expect(WEAPONS.burulgan.magSize).toBe(35);
     expect(WEAPONS.burulgan.reserveAmmo).toBe(210);
     expect(WEAPONS.burulgan.reloadTime).toBe(1.9);
-    expect(WEAPONS.burulgan.zoomLevels).toEqual([1.25]);
+    expect(WEAPONS.burulgan.zoomLevels).toEqual([1.5]);
     expect(WEAPONS.burulgan.accurateShotCount).toBe(7);
     expect(WEAPONS.burulgan.recoilPattern.length).toBe(35);
 

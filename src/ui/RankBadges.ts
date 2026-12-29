@@ -653,12 +653,37 @@ export function renderAllRanksTableHtml(currentRankNumber: number): string {
   return rows.join('');
 }
 
-export type KillCrestKind = 'star_shield' | 'visor_pierce' | 'winged_crest';
+export type KillCrestKind =
+  | 'star_shield'
+  | 'visor_pierce'
+  | 'sniper_scope'
+  | 'knife_blade'
+  | 'blast_star'
+  | 'winged_crest';
 
 export function resolveKillCrestKind(
   variant: StarVariant,
   effect: StarEffect = 'none',
 ): KillCrestKind {
+  if (variant === 'gold') return 'visor_pierce';
+  if (variant === 'turquoise') return 'knife_blade';
+  if (variant === 'red') return 'blast_star';
+  if (effect === 'marksman_merge') return 'sniper_scope';
+  if (
+    variant === 'grand' ||
+    effect === 'lightning' ||
+    effect === 'flame' ||
+    effect === 'grand_star'
+  ) {
+    return 'winged_crest';
+  }
+  return 'star_shield';
+}
+
+export function resolveTrayCrestKind(
+  variant: StarVariant,
+  effect: StarEffect = 'none',
+): 'star_shield' | 'visor_pierce' | 'winged_crest' {
   if (variant === 'gold') return 'visor_pierce';
   if (
     variant === 'grand' ||
@@ -674,9 +699,8 @@ export function resolveKillCrestKind(
 }
 
 /**
- * Renders an original embossed tactical kill crest (100% original geometry, zero gore).
- * - `center_impact`: silver-beveled emblem drenched in crimson energy aura
- * - `tray_silver`: compact metallic brushed-chrome emblem for bottom streak row
+ * Renders a metallic silver tactical kill emblem over a vivid Point Blank crimson
+ * blood-splatter burst for center kill confirmations and compact streak tray slots.
  */
 export function renderTacticalKillCrestSvg(
   kind: KillCrestKind,
@@ -689,27 +713,55 @@ export function renderTacticalKillCrestSvg(
   const auraId = `ds-kc-aura-${uid}`;
   const shadowId = `ds-kc-drop-${uid}`;
   const isImpact = mode === 'center_impact';
-  const strokeCol = isImpact ? '#220608' : '#181e24';
-  const accentCore = isImpact ? '#ff2430' : '#4a5562';
+  const strokeCol = isImpact ? '#1c0406' : '#181e24';
+  const accentCore = isImpact ? '#e0101c' : '#4a5562';
 
   let silhouette = '';
   if (kind === 'visor_pierce') {
-    // Original cracked tactical helmet-visor shield silhouette with crisp bullet-pierce hole
+    // Pierced helmet-visor pentagon star shield (Head Shot)
     silhouette = `
       <path d="M24,4 L39,10 L41,25 C41,34 33.5,41 24,44 C14.5,41 7,34 7,25 L9,10 Z"
         fill="url(#${silverId})" stroke="${strokeCol}" stroke-width="1.8" stroke-linejoin="round"/>
       <path d="M24,7.5 L35.8,12.2 L37.2,24.6 C37.2,31.6 31.4,37.4 24,40.1 L24,7.5 Z"
         fill="url(#${shadeId})" opacity="0.58"/>
       <path d="M12.5,19.5 L24,16.5 L35.5,19.5 L34,27.5 C30,30.2 26.8,29.5 24,28.2 C21.2,29.5 18,30.2 14,27.5 Z"
-        fill="${isImpact ? '#3a0a10' : '#212830'}" stroke="#eef4fa" stroke-width="0.9"/>
+        fill="${isImpact ? '#3a060b' : '#212830'}" stroke="#eef4fa" stroke-width="0.9"/>
       <polyline points="24,14 27,20 33,17" fill="none" stroke="${isImpact ? '#ff8b80' : '#dce4ec'}" stroke-width="1.2" stroke-linecap="round"/>
       <polyline points="22,22 16,26 14,32" fill="none" stroke="${isImpact ? '#ff8b80' : '#dce4ec'}" stroke-width="1.1" stroke-linecap="round"/>
-      <circle cx="24" cy="22.8" r="3.6" fill="#0d0507" stroke="${isImpact ? '#ff2c38' : '#e6edf4'}" stroke-width="1.2"/>
+      <circle cx="24" cy="22.8" r="3.6" fill="#0d0405" stroke="${isImpact ? '#ff2430' : '#e6edf4'}" stroke-width="1.2"/>
       <circle cx="24" cy="22.8" r="1.4" fill="${isImpact ? '#ff9d70' : '#cfd8e2'}" opacity="0.9"/>
       <path d="M15,34.5 L24,31.8 L33,34.5 L30.5,37.2 L24,35.6 L17.5,37.2 Z" fill="url(#${silverId})" stroke="${strokeCol}" stroke-width="0.9"/>
     `;
+  } else if (kind === 'sniper_scope') {
+    // Precision sniper crosshair crest
+    silhouette = `
+      <circle cx="24" cy="24" r="17" fill="${isImpact ? 'rgba(60,4,8,0.55)' : 'rgba(28,34,40,0.65)'}" stroke="url(#${silverId})" stroke-width="3.2"/>
+      <circle cx="24" cy="24" r="10.5" fill="none" stroke="url(#${silverId})" stroke-width="1.4" stroke-dasharray="4 3"/>
+      <line x1="24" y1="2" x2="24" y2="17" stroke="url(#${silverId})" stroke-width="2.6" stroke-linecap="round"/>
+      <line x1="24" y1="31" x2="24" y2="46" stroke="url(#${silverId})" stroke-width="2.6" stroke-linecap="round"/>
+      <line x1="2" y1="24" x2="17" y2="24" stroke="url(#${silverId})" stroke-width="2.6" stroke-linecap="round"/>
+      <line x1="31" y1="24" x2="46" y2="24" stroke="url(#${silverId})" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="24" cy="24" r="2.8" fill="${isImpact ? '#ff2430' : '#ffd24d'}" stroke="#ffffff" stroke-width="0.9"/>
+    `;
+  } else if (kind === 'knife_blade') {
+    // Swept Kukri melee slash crest
+    silhouette = `
+      <path d="M8,38 L15,31 L18,34 L11,41 Z" fill="#2c333b" stroke="${strokeCol}" stroke-width="1.3"/>
+      <path d="M16,30 C21,23 26,15 39,7 C41,14 37,22 28,28 C23,31 20,33 18,33 Z"
+        fill="url(#${silverId})" stroke="${strokeCol}" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M19,29 C25,22 30,15 37,10" fill="none" stroke="#ffffff" stroke-width="1.1" stroke-linecap="round" opacity="0.85"/>
+      <path d="M6,26 Q20,10 42,14" fill="none" stroke="${isImpact ? '#ff3a44' : '#5eead4'}" stroke-width="2.1" stroke-linecap="round" opacity="0.85"/>
+    `;
+  } else if (kind === 'blast_star') {
+    // Explosive jagged starburst crest
+    silhouette = `
+      <polygon points="24,2 29,14 42,10 34,21 46,27 33,31 38,44 26,35 20,46 18,33 5,36 14,25 3,16 17,17 16,4"
+        fill="url(#${silverId})" stroke="${strokeCol}" stroke-width="1.5" stroke-linejoin="round"/>
+      <polygon points="24,11 28,20 37,21 30,27 32,36 24,31 16,36 18,27 11,21 20,20"
+        fill="${accentCore}" stroke="#fff4d4" stroke-width="0.9"/>
+    `;
   } else if (kind === 'winged_crest') {
-    // Original swept-wing tactical chevron emblem
+    // Swept-wing tactical chevron emblem
     silhouette = `
       <path d="M2,14 L14,16 L18,22 L10,20 L5,23 L13,26 L18,29 L11,30 L17,33 L24,38 L31,33 L37,30 L30,29 L35,26 L43,23 L38,20 L30,22 L34,16 L46,14 L36,24 L39,31 L24,42 L9,31 L12,24 Z"
         fill="url(#${silverId})" stroke="${strokeCol}" stroke-width="1.5" stroke-linejoin="round"/>
@@ -720,12 +772,12 @@ export function renderTacticalKillCrestSvg(
       <polygon points="24,17.5 24,29 19,32.5 20.6,26.8 16,23.2 21.8,23" fill="url(#${shadeId})" opacity="0.34"/>
     `;
   } else {
-    // Original faceted 5-point star seated inside an angular tactical shield
+    // Point Blank iconic faceted 5-point star seated inside a pentagon tactical shield
     silhouette = `
       <path d="M24,4 L40,10.5 L37.5,31 L24,43.5 L10.5,31 L8,10.5 Z"
         fill="url(#${silverId})" stroke="${strokeCol}" stroke-width="1.75" stroke-linejoin="round"/>
       <path d="M24,7.8 L36.6,12.8 L34.6,29.2 L24,39.6 L13.4,29.2 L11.4,12.8 Z"
-        fill="${isImpact ? '#440910' : '#252c34'}" stroke="#dce4ee" stroke-width="0.9"/>
+        fill="${isImpact ? '#44060b' : '#252c34'}" stroke="#dce4ee" stroke-width="0.9"/>
       <polygon points="24,11.5 27.6,20.2 37,20.8 29.8,26.8 32.1,36 24,30.9 15.9,36 18.2,26.8 11,20.8 20.4,20.2"
         fill="url(#${silverId})" stroke="${strokeCol}" stroke-width="1.2" stroke-linejoin="round"/>
       <polygon points="24,11.5 24,30.9 15.9,36 18.2,26.8 11,20.8 20.4,20.2"
@@ -735,11 +787,18 @@ export function renderTacticalKillCrestSvg(
   }
 
   const auraLayer = isImpact
-    ? `<ellipse cx="24" cy="24" rx="22" ry="21" fill="url(#${auraId})"/>
-       <path d="M4,28 Q12,18 22,10 Q32,16 44,24 Q34,36 22,42 Q12,38 4,28 Z" fill="#b80d16" opacity="0.46"/>
-       <circle cx="9" cy="14" r="2.1" fill="#ff2430" opacity="0.72"/>
-       <circle cx="39" cy="17" r="1.8" fill="#ff3b45" opacity="0.65"/>
-       <circle cx="14" cy="39" r="1.6" fill="#ff2430" opacity="0.6"/>`
+    ? `<ellipse cx="24" cy="24" rx="23" ry="22" fill="url(#${auraId})"/>
+       <path d="M3,25 C1,16 11,9 19,12 C23,4 33,3 35,12 C44,11 47,21 41,28 C46,35 37,43 29,39 C24,46 15,44 13,37 C5,40 1,32 7,28 Z"
+         fill="#b8060e" opacity="0.82"/>
+       <path d="M7,21 C11,11 24,7 34,13 C41,19 42,30 33,36 C24,42 12,38 7,29 Z"
+         fill="#e81520" opacity="0.52"/>
+       <circle cx="7" cy="10" r="2.8" fill="#c80a12" opacity="0.9"/>
+       <circle cx="42" cy="11" r="2.3" fill="#e81520" opacity="0.85"/>
+       <circle cx="44" cy="34" r="2.0" fill="#a8060c" opacity="0.82"/>
+       <circle cx="9" cy="40" r="2.4" fill="#c80a12" opacity="0.85"/>
+       <circle cx="22" cy="2" r="1.7" fill="#e81520" opacity="0.8"/>
+       <circle cx="32" cy="45" r="1.5" fill="#9c050a" opacity="0.78"/>
+       <circle cx="3" cy="31" r="1.3" fill="#e81520" opacity="0.75"/>`
     : '';
 
   return `<svg class="ds-crest-svg mode-${mode} kind-${kind}" width="${size}" height="${size}" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
