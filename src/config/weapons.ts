@@ -1,13 +1,19 @@
-export type WeaponId = 'qargi' | 'leylek' | 'burulgan' | 'caxmaq' | 'qarmaq' | 'qumbara';
-export type PrimaryWeaponId = 'qargi' | 'burulgan' | 'leylek';
+export type WeaponId = 'qargi' | 'leylek' | 'awm' | 'burulgan' | 'caxmaq' | 'qarmaq' | 'qumbara';
+export type PrimaryWeaponId = 'qargi' | 'burulgan' | 'awm' | 'leylek';
 export type FireMode = 'auto' | 'bolt' | 'semi' | 'melee' | 'throwable';
 export type HitZone = 'head' | 'body' | 'leg';
 
 export const HITZONE_MULTIPLIERS: Record<HitZone, number> = {
-  head: 2.5,
+  head: 4.0,
   body: 1.0,
-  leg: 0.8,
+  leg: 0.72,
 };
+
+export interface RangeDropoffConfig {
+  startMeters: number;
+  endMeters: number;
+  minMultiplier: number;
+}
 
 export interface RecoilStep {
   pitchDeg: number;
@@ -28,8 +34,9 @@ export interface HoldBreathConfig {
 
 export interface WeaponConfig {
   id: WeaponId;
-  slot: 1 | 2 | 3 | 4 | 5 | 6;
+  slot: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   damage: number;
+  dropoff?: RangeDropoffConfig;
   backstabDamage?: number;
   backstabDotThreshold?: number;
   heavyDamage?: number;
@@ -148,6 +155,7 @@ const BURULGAN_RECOIL_PATTERN: readonly RecoilStep[] = [
 export const WEAPON_ORDER: readonly WeaponId[] = [
   'qargi',
   'leylek',
+  'awm',
   'burulgan',
   'caxmaq',
   'qarmaq',
@@ -159,6 +167,7 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
     id: 'qargi',
     slot: 1,
     damage: 26,
+    dropoff: { startMeters: 25, endMeters: 65, minMultiplier: 0.8 },
     rpm: 680,
     fireMode: 'auto',
     magSize: 30,
@@ -196,6 +205,7 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
     id: 'leylek',
     slot: 2,
     damage: 120,
+    dropoff: { startMeters: 120, endMeters: 180, minMultiplier: 0.96 },
     rpm: 40,
     fireMode: 'bolt',
     magSize: 5,
@@ -233,10 +243,53 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
     tracerDuration: 0.55,
     loudness: true,
   },
+  awm: {
+    id: 'awm',
+    slot: 7,
+    damage: 102,
+    dropoff: { startMeters: 120, endMeters: 180, minMultiplier: 0.95 },
+    rpm: 46,
+    fireMode: 'bolt',
+    magSize: 5,
+    reserveAmmo: 30,
+    reloadTime: 2.65,
+    emptyReloadTime: 3.35,
+    drawTime: 0.44,
+    inspectTime: 2.4,
+    zoomLevels: [4, 8],
+    adsTransitionTime: 0.12,
+    moveSpeedMultiplier: 0.94,
+    hipSpreadDeg: 5.8,
+    adsSpreadDeg: 0.02,
+    moveSpreadPenaltyDeg: 2.8,
+    airSpreadPenaltyDeg: 4.5,
+    accurateShotCount: 1,
+    recoilPattern: [{ pitchDeg: 3.1, yawDeg: 0.16 }],
+    recoilRecoveryRate: 6.2,
+    recoilResetDelay: 0.36,
+    cameraKickPitch: 2.3,
+    cameraKickYaw: 0.28,
+    penetration: {
+      maxWalls: 1,
+      maxTargets: 0,
+      damageMultiplier: 0.8,
+    },
+    holdBreath: {
+      maxDuration: 3.2,
+      regenRate: 0.72,
+      minToActivate: 0.35,
+    },
+    swayAmplitude: 0.011,
+    swayFrequency: 1.25,
+    range: 175,
+    tracerDuration: 0.45,
+    loudness: true,
+  },
   caxmaq: {
     id: 'caxmaq',
     slot: 4,
     damage: 28,
+    dropoff: { startMeters: 12, endMeters: 40, minMultiplier: 0.6 },
     rpm: 360,
     fireMode: 'semi',
     magSize: 12,
@@ -321,6 +374,7 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
     id: 'burulgan',
     slot: 3,
     damage: 21,
+    dropoff: { startMeters: 15, endMeters: 45, minMultiplier: 0.55 },
     rpm: 1080,
     fireMode: 'auto',
     magSize: 33,

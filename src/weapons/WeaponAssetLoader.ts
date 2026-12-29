@@ -683,7 +683,9 @@ export class WeaponAssetLoader {
       for (const m of accentMats) m.color.setHex(skin.accentHex);
       for (const m of detailMats) m.color.setHex(skin.detailHex);
       for (const m of bakedPbrBodyMats) {
-        if (skin.id === 'duz_standart') {
+        if (m.name === 'AWM_ArmyGreen' && skin.id === 'duz_standart') {
+          m.color.setHex(0xffffff);
+        } else if (skin.id === 'duz_standart') {
           m.color.setHex(0xffffff);
         } else if (skin.id === 'taktiki_qara') {
           m.color.setHex(0x464c54);

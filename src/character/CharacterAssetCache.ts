@@ -796,7 +796,7 @@ export function applyOperatorCombatPose(rig: OperatorRigBones, p: OperatorPosePa
     rFy = 0.1;
     rFz = 0.08;
     lUx = -0.72; lUy = -0.42; lUz = -0.68; lFx = -0.72; lFy = -0.28; lFz = -0.1;
-  } else if (wid === 'leylek') {
+  } else if (wid === 'leylek' || wid === 'awm') {
     // Heavy bolt-action rifle shouldered high
     rUx = -0.82; rUy = 0.32;  rUz = 0.74;  rFx = -0.72; rFy = 0.25;  rFz = 0.15;
     lUx = -0.98; lUy = -0.68; lUz = -0.64; lFx = -0.45; lFy = -0.42; lFz = -0.12;

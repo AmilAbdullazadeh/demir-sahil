@@ -1516,6 +1516,7 @@ function hashId(id: string): number {
 const BOT_WEAPON_MUZZLE_OFFSETS: Record<WeaponId, readonly [number, number, number]> = {
   qargi: [0, 0.04, 0.54],
   leylek: [0, 0.05, 0.86],
+  awm: [0, 0.05, 0.84],
   burulgan: [0, 0.03, 0.44],
   caxmaq: [0, 0.03, 0.25],
   qarmaq: [0, 0, 0],
@@ -1675,12 +1676,15 @@ export class BotEntity {
     this.role = role;
     const h = hashId(id);
     this.primaryWeaponId =
-      primaryWeaponOverride ?? (role === 'sniper' ? 'leylek' : h % 3 === 1 ? 'burulgan' : 'qargi');
+      primaryWeaponOverride ??
+      (role === 'sniper' ? (h % 2 === 0 ? 'awm' : 'leylek') : h % 3 === 1 ? 'burulgan' : 'qargi');
     this.weaponId = this.primaryWeaponId;
     this.magAmmo = WEAPONS[this.weaponId].magSize;
     this.primaryMagAmmo = WEAPONS[this.primaryWeaponId].magSize;
     this.pistolMagAmmo = WEAPONS.caxmaq.magSize;
-    this.headgearId = headgearOverride ?? (role === 'sniper' || h % 4 === 0 ? 'red_beret' : 'helmet');
+    this.headgearId =
+      headgearOverride ??
+      (role === 'sniper' ? 'yellow_beret' : h % 5 === 0 ? 'red_beret' : h % 5 === 2 ? 'blue_beret' : 'helmet');
     const gear = getHeadgearById(this.headgearId);
     this.maxHp = MATCH_CONFIG.botMaxHp + gear.bonusHp;
     this.hp = this.maxHp;
@@ -2113,25 +2117,38 @@ export class BotEntity {
         this.syncGlbMuzzleOffset();
 
         // Hide native beret if operator equips helmet so headgear never doubles up
+        const isBeret =
+          this.headgearId === 'red_beret' ||
+          this.headgearId === 'blue_beret' ||
+          this.headgearId === 'yellow_beret';
         if (instance.nativeBeret) {
           instance.nativeBeret.visible = this.headgearId === 'red_beret';
         }
         // Attach simple visual tactical helmet/beret cap on headAnchor when available
         if (instance.rig?.headAnchor && this.headgearId !== 'none') {
-          const capGeo =
+          const capGeo = isBeret
+            ? new THREE.CylinderGeometry(0.115, 0.102, 0.042, 12)
+            : new THREE.SphereGeometry(0.118, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56);
+          const capColor =
             this.headgearId === 'red_beret'
-              ? new THREE.CylinderGeometry(0.115, 0.102, 0.042, 12)
-              : new THREE.SphereGeometry(0.118, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56);
+              ? 0x9c1e26
+              : this.headgearId === 'blue_beret'
+                ? 0x1f5ea8
+                : this.headgearId === 'yellow_beret'
+                  ? 0xc99b18
+                  : this.team === 'alpha'
+                    ? 0x26444a
+                    : 0x2d3238;
           const capMat = new THREE.MeshStandardMaterial({
-            color: this.headgearId === 'red_beret' ? 0x9c1e26 : this.team === 'alpha' ? 0x26444a : 0x2d3238,
-            roughness: this.headgearId === 'red_beret' ? 0.88 : 0.62,
-            metalness: this.headgearId === 'red_beret' ? 0.02 : 0.25,
+            color: capColor,
+            roughness: isBeret ? 0.88 : 0.62,
+            metalness: isBeret ? 0.02 : 0.25,
           });
           const cap = new THREE.Mesh(capGeo, capMat);
-          cap.position.set(this.headgearId === 'red_beret' ? -0.015 : 0, 0.055, -0.004);
-          if (this.headgearId === 'red_beret') {
+          cap.position.set(isBeret ? -0.015 : 0, 0.055, -0.004);
+          if (isBeret) {
             cap.rotation.z = 0.22;
-            cap.visible = !instance.nativeBeret; // reuse native beret if model already has one
+            cap.visible = this.headgearId === 'red_beret' ? !instance.nativeBeret : true;
           }
           cap.castShadow = true;
           instance.rig.headAnchor.add(cap);

@@ -7,6 +7,7 @@ import { WEAPON_ORDER, type WeaponId } from '../config/weapons';
 import { KillStar3D } from '../vfx/KillStar3D';
 import { WeaponAssetLoader, type LoadedFpsHands } from './WeaponAssetLoader';
 import {
+  createAwmModel,
   createBurulganModel,
   createCaxmaqModel,
   createLeylekModel,
@@ -34,6 +35,7 @@ interface Pose {
 const HIP_POSES: Record<WeaponId, Pose> = {
   qargi: { x: 0.195, y: -0.152, z: -0.52, rx: 0.035, ry: 0.105, rz: 0.035 },
   leylek: { x: 0.205, y: -0.148, z: -0.44, rx: 0.035, ry: -0.055, rz: 0.04 },
+  awm: { x: 0.2, y: -0.142, z: -0.45, rx: 0.032, ry: -0.05, rz: 0.036 },
   burulgan: { x: 0.19, y: -0.135, z: -0.45, rx: 0.025, ry: -0.04, rz: 0.02 },
   caxmaq: { x: 0.175, y: -0.150, z: -0.40, rx: 0.015, ry: -0.04, rz: 0.01 },
   qarmaq: { x: 0.165, y: -0.125, z: -0.41, rx: -0.02, ry: 1.08, rz: 0.06 },
@@ -64,6 +66,7 @@ const FOLDED_STOCK_YAW = 2.92;
 const ADS_POSES: Record<WeaponId, Pose> = {
   qargi: { x: 0.0, y: -0.115, z: -0.22, rx: 0, ry: 0, rz: 0 },
   leylek: { x: 0.0, y: -0.098, z: -0.3, rx: 0, ry: 0, rz: 0 },
+  awm: { x: 0.0, y: -0.095, z: -0.3, rx: 0, ry: 0, rz: 0 },
   caxmaq: { x: 0.0, y: -0.056, z: -0.3, rx: 0, ry: 0, rz: 0 },
   qarmaq: { x: 0.23, y: -0.22, z: -0.38, rx: 0.08, ry: -0.24, rz: 0.12 },
   burulgan: { x: 0.0, y: -0.058, z: -0.28, rx: 0, ry: 0, rz: 0 },
@@ -142,6 +145,16 @@ const RECOIL_TUNING: Record<WeaponId, SpringTuning> = {
     rollK: 135,
     rollC: 16,
   },
+  awm: {
+    zK: 215,
+    zC: 22,
+    pitchK: 195,
+    pitchC: 20,
+    yawK: 155,
+    yawC: 18,
+    rollK: 145,
+    rollC: 17,
+  },
   burulgan: {
     zK: 480,
     zC: 34,
@@ -196,6 +209,14 @@ const FPS_HAND_CALIBRATION: Record<WeaponId, HandCalib> = {
     leftScale: 0.94,
   },
   leylek: {
+    rightPos: [0.008, -0.02, 0.024],
+    rightRot: [0.42, -0.06, -0.08],
+    rightScale: 0.94,
+    leftPos: [-0.012, -0.024, 0.028],
+    leftRot: [0.16, 0.12, 1.42],
+    leftScale: 0.96,
+  },
+  awm: {
     rightPos: [0.008, -0.02, 0.024],
     rightRot: [0.42, -0.06, -0.08],
     rightScale: 0.94,
@@ -266,6 +287,14 @@ const RELOAD_IK_OFFSETS: Partial<Record<WeaponId, ReloadIkOffset>> = {
     boltY: 0.085,
     boltZ: 0.36,
   },
+  awm: {
+    magX: 0.02,
+    magY: -0.028,
+    magZ: 0.22,
+    boltX: 0.015,
+    boltY: 0.082,
+    boltZ: 0.3,
+  },
   // Glock-18 grip magwell & rear slide serrations
   caxmaq: {
     magX: -0.006,
@@ -288,6 +317,7 @@ interface ShowcaseFraming {
 const SHOWCASE_FRAMING: Record<WeaponId, ShowcaseFraming> = {
   qargi: { centerY: 0.02, centerZ: -0.04, baseDist: -1.22, screenX: 0.0, screenY: 0.02 },
   leylek: { centerY: 0.02, centerZ: -0.32, baseDist: -2.05, screenX: 0.0, screenY: 0.02 },
+  awm: { centerY: 0.01, centerZ: -0.14, baseDist: -2.02, screenX: 0.0, screenY: 0.02 },
   burulgan: { centerY: -0.02, centerZ: -0.06, baseDist: -1.16, screenX: 0.0, screenY: 0.02 },
   caxmaq: { centerY: -0.04, centerZ: -0.08, baseDist: -0.68, screenX: 0.0, screenY: 0.02 },
   qarmaq: { centerY: -0.02, centerZ: -0.09, baseDist: -0.92, screenX: 0.0, screenY: 0.02 },
@@ -480,6 +510,7 @@ export class ViewmodelRig {
     this.rigs = {
       qargi: createQargiModel(this.textures),
       leylek: createLeylekModel(this.textures),
+      awm: createAwmModel(this.textures),
       caxmaq: createCaxmaqModel(this.textures),
       qarmaq: createQarmaqModel(this.textures),
       burulgan: createBurulganModel(this.textures),
@@ -506,6 +537,7 @@ export class ViewmodelRig {
     this.magBaseY = {
       qargi: this.rigs.qargi.magGroup.position.y,
       leylek: this.rigs.leylek.magGroup.position.y,
+      awm: this.rigs.awm.magGroup.position.y,
       caxmaq: this.rigs.caxmaq.magGroup.position.y,
       qarmaq: this.rigs.qarmaq.magGroup.position.y,
       burulgan: this.rigs.burulgan.magGroup.position.y,
@@ -514,6 +546,7 @@ export class ViewmodelRig {
     this.magBaseRotX = {
       qargi: 0.17,
       leylek: 0,
+      awm: 0,
       caxmaq: 0,
       qarmaq: 0,
       burulgan: -0.19,
@@ -522,6 +555,7 @@ export class ViewmodelRig {
     this.boltBaseZ = {
       qargi: this.rigs.qargi.boltGroup.position.z,
       leylek: this.rigs.leylek.boltGroup.position.z,
+      awm: this.rigs.awm.boltGroup.position.z,
       caxmaq: this.rigs.caxmaq.boltGroup.position.z,
       qarmaq: this.rigs.qarmaq.boltGroup.position.z,
       burulgan: this.rigs.burulgan.boltGroup.position.z,
@@ -536,6 +570,7 @@ export class ViewmodelRig {
     this.leftHandBasePos = {
       qargi: capturePos(this.rigs.qargi.leftHandGroup),
       leylek: capturePos(this.rigs.leylek.leftHandGroup),
+      awm: capturePos(this.rigs.awm.leftHandGroup),
       caxmaq: capturePos(this.rigs.caxmaq.leftHandGroup),
       qarmaq: capturePos(this.rigs.qarmaq.leftHandGroup),
       burulgan: capturePos(this.rigs.burulgan.leftHandGroup),
@@ -544,6 +579,7 @@ export class ViewmodelRig {
     this.leftHandBaseRot = {
       qargi: captureRot(this.rigs.qargi.leftHandGroup),
       leylek: captureRot(this.rigs.leylek.leftHandGroup),
+      awm: captureRot(this.rigs.awm.leftHandGroup),
       caxmaq: captureRot(this.rigs.caxmaq.leftHandGroup),
       qarmaq: captureRot(this.rigs.qarmaq.leftHandGroup),
       burulgan: captureRot(this.rigs.burulgan.leftHandGroup),
@@ -552,6 +588,7 @@ export class ViewmodelRig {
     this.rightHandBasePos = {
       qargi: capturePos(this.rigs.qargi.rightHandGroup),
       leylek: capturePos(this.rigs.leylek.rightHandGroup),
+      awm: capturePos(this.rigs.awm.rightHandGroup),
       caxmaq: capturePos(this.rigs.caxmaq.rightHandGroup),
       qarmaq: capturePos(this.rigs.qarmaq.rightHandGroup),
       burulgan: capturePos(this.rigs.burulgan.rightHandGroup),
@@ -560,6 +597,7 @@ export class ViewmodelRig {
     this.rightHandBaseRot = {
       qargi: captureRot(this.rigs.qargi.rightHandGroup),
       leylek: captureRot(this.rigs.leylek.rightHandGroup),
+      awm: captureRot(this.rigs.awm.rightHandGroup),
       caxmaq: captureRot(this.rigs.caxmaq.rightHandGroup),
       qarmaq: captureRot(this.rigs.qarmaq.rightHandGroup),
       burulgan: captureRot(this.rigs.burulgan.rightHandGroup),
@@ -578,12 +616,14 @@ export class ViewmodelRig {
     this.rigs.qargi.root.position.set(HIP_POSES.qargi.x, HIP_POSES.qargi.y, HIP_POSES.qargi.z);
     this.rigs.qargi.root.rotation.set(HIP_POSES.qargi.rx, HIP_POSES.qargi.ry, HIP_POSES.qargi.rz);
     this.scene.add(this.rigs.leylek.root);
+    this.scene.add(this.rigs.awm.root);
     this.scene.add(this.rigs.caxmaq.root);
     this.scene.add(this.rigs.qarmaq.root);
     this.scene.add(this.rigs.burulgan.root);
     this.scene.add(this.burulganDualLeft.root);
     this.scene.add(this.rigs.qumbara.root);
     this.rigs.leylek.root.visible = false;
+    this.rigs.awm.root.visible = false;
     this.rigs.caxmaq.root.visible = false;
     this.rigs.qarmaq.root.visible = false;
     this.rigs.burulgan.root.visible = false;
@@ -873,6 +913,7 @@ export class ViewmodelRig {
     this.activeSkin = skin;
     this.rigs.qargi.applySkin(skin);
     this.rigs.leylek.applySkin(skin);
+    this.rigs.awm.applySkin(skin);
     this.rigs.caxmaq.applySkin(skin);
     this.rigs.qarmaq.applySkin(skin);
     this.rigs.burulgan.applySkin(skin);
@@ -1335,7 +1376,7 @@ export class ViewmodelRig {
     let drz = 0;
     let openPalm = false;
 
-    if (weaponId === 'leylek' && isEmpty) {
+    if ((weaponId === 'leylek' || weaponId === 'awm') && isEmpty) {
       // SRifle_Reload_Full: right hand holds bolt open (0..0.18), left swaps heavy box mag (0.18..0.72), right closes bolt (0.72..0.94)
       if (p < 0.18) {
         this.setLeftHandOpen(weaponId, false);
@@ -1461,7 +1502,7 @@ export class ViewmodelRig {
 
   private applyBoltHandIk(rig: WeaponModelRig, weaponId: WeaponId, p: number, weightOverride?: number): void {
     const hand = rig.rightHandGroup;
-    if (!hand || weaponId !== 'leylek') return;
+    if (!hand || (weaponId !== 'leylek' && weaponId !== 'awm')) return;
 
     const basePos = this.rightHandBasePos[weaponId];
     const baseRot = this.rightHandBaseRot[weaponId];
@@ -1514,7 +1555,7 @@ export class ViewmodelRig {
       } else if (weaponId === 'qumbara') {
         this.showcaseAnim = 'throw';
         this.showcaseDuration = 0.55;
-      } else if (weaponId === 'leylek') {
+      } else if (weaponId === 'leylek' || weaponId === 'awm') {
         this.triggerFire(weaponId);
         this.showcaseAnim = 'bolt';
         this.showcaseDuration = 1.1;
@@ -1533,7 +1574,7 @@ export class ViewmodelRig {
     } else if (kind === 'reload') {
       if (weaponId === 'qarmaq' || weaponId === 'qumbara') return;
       this.showcaseAnim = 'reload';
-      this.showcaseDuration = weaponId === 'leylek' ? 2.4 : 1.75;
+      this.showcaseDuration = weaponId === 'leylek' || weaponId === 'awm' ? 2.4 : 1.75;
       this.showcaseTimer = this.showcaseDuration;
     } else {
       this.showcaseAnim = 'inspect';
@@ -1691,7 +1732,7 @@ export class ViewmodelRig {
           this.burulganDualLeft.boltGroup.position.z = this.dualLeftBoltBaseZ + boltT * 0.09;
         }
       }
-    } else if (animState === 'bolt' && weaponId === 'leylek') {
+    } else if (animState === 'bolt' && (weaponId === 'leylek' || weaponId === 'awm')) {
       const cycleTilt = Math.sin(animProgress * Math.PI);
       extraRz += cycleTilt * 0.28;
       extraRx += cycleTilt * 0.12;
@@ -2062,7 +2103,7 @@ export class ViewmodelRig {
         y -= sp * 0.032;
         rx += sp * 0.16;
         rz -= sp * 0.14;
-      } else if (weaponId === 'leylek') {
+      } else if (weaponId === 'leylek' || weaponId === 'awm') {
         x -= sp * 0.06;
         y -= sp * 0.052;
         rx -= sp * 0.18;
@@ -2269,25 +2310,26 @@ export class ViewmodelRig {
         y -= tilt * 0.078 - slapJolt * 0.016;
         rz += tilt * 0.38 - slapJolt * 0.16;
         rx += tilt * 0.12 - slapJolt * 0.06;
-      } else if (weaponId === 'leylek') {
-        // Heavy sniper: slight forward/upward cant with heavy mag-seat inertia heave
+      } else if (weaponId === 'leylek' || weaponId === 'awm') {
+        // Heavy sniper: authentic side-tilt (sniper_animation.glb ~31 deg) with heavy mag-seat inertia heave
         const seatHeave = p > 0.62 && p < 0.76 ? Math.sin(((p - 0.62) / 0.14) * Math.PI) : 0;
         x -= tilt * 0.042;
         y += tilt * 0.024 + seatHeave * 0.024;
-        rz += tilt * 0.28;
+        rz += tilt * (weaponId === 'awm' ? 0.54 : 0.28);
         rx += tilt * 0.14;
       }
 
       // Magazine drop & re-seat choreography (real separated MagGroup!)
-      const magStart = weaponId === 'leylek' && isReloadEmpty ? 0.22 : 0.16;
-      const magMid = weaponId === 'leylek' && isReloadEmpty ? 0.48 : 0.44;
+      const magStart = (weaponId === 'leylek' || weaponId === 'awm') && isReloadEmpty ? 0.22 : 0.16;
+      const magMid = (weaponId === 'leylek' || weaponId === 'awm') && isReloadEmpty ? 0.48 : 0.44;
       const magEnd = isReloadEmpty ? 0.68 : 0.88;
       if (p > magStart && p < magEnd) {
         const magT =
           p < magMid
             ? smoothstep01((p - magStart) / (magMid - magStart))
             : 1 - smoothstep01((p - magMid) / (magEnd - magMid));
-        const dropAmt = weaponId === 'caxmaq' ? 0.17 : weaponId === 'leylek' ? 0.24 : 0.22;
+        const dropAmt =
+          weaponId === 'caxmaq' ? 0.17 : weaponId === 'leylek' || weaponId === 'awm' ? 0.24 : 0.22;
         const drop = Math.max(0, magT) * dropAmt;
         rig.magGroup.position.y = this.magBaseY[weaponId] - drop;
         rig.magGroup.rotation.x = this.magBaseRotX[weaponId] - Math.max(0, magT) * (weaponId === 'caxmaq' ? 0.12 : 0.26);
@@ -2299,7 +2341,7 @@ export class ViewmodelRig {
 
       // Slide/bolt mechanics during empty reload
       if (isReloadEmpty) {
-        if (weaponId === 'leylek') {
+        if (weaponId === 'leylek' || weaponId === 'awm') {
           // Open bolt -> keep visibly open during mag swap -> push forward & lock closed
           if (p < 0.18) {
             const t = smoothstep01(p / 0.18);
@@ -2333,7 +2375,7 @@ export class ViewmodelRig {
       if (!isDualBurulgan) {
         this.applyReloadHandIk(rig, weaponId, p, isReloadEmpty);
       }
-    } else if (animState === 'bolt' && weaponId === 'leylek') {
+    } else if (animState === 'bolt' && (weaponId === 'leylek' || weaponId === 'awm')) {
       const p = animProgress;
       const cycleTilt = Math.sin(p * Math.PI);
       const bolt = this.sampleLeylekBoltCycle(p);
@@ -2427,6 +2469,22 @@ export class ViewmodelRig {
           );
           rig.leftHandGroup.rotation.x += curve * 0.35;
         }
+      } else if (weaponId === 'awm') {
+        // Authentic sniper_animation.glb inspect: mag drop-check then half-bolt chamber press-check
+        x -= curve * 0.08;
+        y += curve * 0.048;
+        rz += Math.sin(p * Math.PI) * 0.72;
+        ry += Math.sin(p * Math.PI * 2) * 0.42;
+        if (p > 0.18 && p < 0.52) {
+          const mt = Math.sin(((p - 0.18) / 0.34) * Math.PI);
+          rig.magGroup.position.y = this.magBaseY.awm - mt * 0.14;
+          rig.magGroup.rotation.x = this.magBaseRotX.awm - mt * 0.28;
+        }
+        if (p > 0.58 && p < 0.86) {
+          const bt = Math.sin(((p - 0.58) / 0.28) * Math.PI);
+          rig.boltGroup.rotation.z = Math.min(1, bt * 1.6) * 0.65;
+          rig.boltGroup.position.z = this.boltBaseZ.awm + bt * 0.055;
+        }
       } else {
         // Two-flank showcase inspect: left flank -> right flank flip -> subtle bolt press-check
         x -= curve * 0.1;
@@ -2479,8 +2537,8 @@ export class ViewmodelRig {
     dualHand?: 'left' | 'right',
   ): THREE.Vector3 {
     const offset =
-      weaponId === 'leylek'
-        ? new THREE.Vector3(0.165, -0.145, -1.14)
+      weaponId === 'leylek' || weaponId === 'awm'
+        ? new THREE.Vector3(0.165, -0.145, weaponId === 'awm' ? -1.08 : -1.14)
         : weaponId === 'burulgan' && this.burulganDual
           ? dualHand === 'left'
             ? new THREE.Vector3(-0.20, -0.115, -0.82)
@@ -2497,6 +2555,7 @@ export class ViewmodelRig {
     this.disposed = true;
     this.rigs.qargi.dispose();
     this.rigs.leylek.dispose();
+    this.rigs.awm.dispose();
     this.rigs.caxmaq.dispose();
     this.rigs.qarmaq.dispose();
     this.rigs.burulgan.dispose();

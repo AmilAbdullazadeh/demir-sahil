@@ -1467,6 +1467,19 @@ export function createBurulganModel(tex: WeaponTexturePack): WeaponModelRig {
  * twin-rod telescoping collapsible stock + rear monopod, compass charm, and
  * dual articulated gloved hands.
  */
+export function createAwmModel(tex: WeaponTexturePack): WeaponModelRig {
+  const rig = createLeylekModel(tex);
+  rig.root.name = 'viewmodel-awm';
+  rig.root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    const mat = obj.material;
+    if (mat instanceof THREE.MeshStandardMaterial && mat.metalness < 0.5 && obj.name.toLowerCase().includes('body')) {
+      mat.color.setHex(0x4c6b39);
+    }
+  });
+  return rig;
+}
+
 export function createLeylekModel(tex: WeaponTexturePack): WeaponModelRig {
   const root = new THREE.Group();
   root.name = 'viewmodel-leylek';

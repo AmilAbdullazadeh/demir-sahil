@@ -48,6 +48,11 @@ import {
 import { DUZ_ZAVODU_MAP, getLaneForPosition, getSurfaceUnderPosition } from '../config/map';
 import { MATCH_CONFIG, type MatchSetupOptions } from '../config/match';
 import { PLAYER_CONFIG } from '../config/movement';
+import {
+  advanceMissionProgress,
+  computeCombatModifiers,
+  getWeaponUnlockInfo,
+} from '../config/progression';
 import { getRealismStageFlags, parseInitialBasamak } from '../config/realismStage';
 import {
   getNewlyUnlockedSkins,
@@ -97,6 +102,7 @@ const POLIQON_SLOT_BY_KEY: Readonly<Record<string, WeaponId>> = {
   Digit4: 'caxmaq',
   Digit5: 'qarmaq',
   Digit6: 'qumbara',
+  Digit7: 'awm',
 };
 
 /**
@@ -197,6 +203,9 @@ export class Game {
   private playerDeathRollSign = 1;
   private playerDeathStartEyeY = 1.6;
   private readonly playerDeathAttackerPos = new THREE.Vector3();
+  private activeMoveSpeedMult = 1.0;
+  private activeAmmoDamageMult = 1.0;
+  private activeRangeDamageBonus = 0;
   private lastHitBotId: string | null = null;
   private lastHitBotTimer = 0;
   private whizCooldownTimer = 0;
@@ -234,14 +243,20 @@ export class Game {
   constructor(private readonly container: HTMLElement) {
     this.settings = loadSettings();
     this.profile = loadProfile();
+    this.syncCombatModifiers();
     void hydratePersistentProfile().then((synced) => {
       if (!synced || this.disposed) return;
       this.profile = synced;
       const rankNum = getRankProgress(this.profile.totalXp).rankNumber;
-      const gear = resolveEquippedHeadgear(this.profile.selectedHeadgearId, rankNum);
+      const gear = resolveEquippedHeadgear(
+        this.profile.selectedHeadgearId,
+        rankNum,
+        this.profile.unlockedTitles,
+      );
       const skin = getSkinById(this.profile.selectedSkinId);
       this.match.setPlayerRank(rankNum);
       this.match.setPlayerHeadgear(gear);
+      this.syncCombatModifiers();
       this.viewmodel?.applySkin(skin);
       this.viewmodel?.setGrenadeVariant(this.getSelectedGrenadeId());
       this.lobbyHero?.setCharacter(this.getSelectedCharacterId());
@@ -451,16 +466,37 @@ export class Game {
           this.sound.unlock(this.settings);
           this.profile = resetCareerProfile(this.profile);
           const rankNum = getRankProgress(this.profile.totalXp).rankNumber;
-          const gear = resolveEquippedHeadgear(this.profile.selectedHeadgearId, rankNum);
+          const gear = resolveEquippedHeadgear(
+            this.profile.selectedHeadgearId,
+            rankNum,
+            this.profile.unlockedTitles,
+          );
           const skin = getSkinById(this.profile.selectedSkinId);
           this.match.setPlayerRank(rankNum);
           this.match.setPlayerHeadgear(gear);
+          this.syncCombatModifiers();
           this.viewmodel?.applySkin(skin);
           this.heroShowcase?.setSkin(skin);
           this.heroShowcase?.setHeadgear(gear.id);
           this.lobbyHero?.setSkin(skin);
           this.lobbyHero?.setHeadgear(gear.id);
           this.playerAvatar?.setSkin(skin);
+          this.playerAvatar?.setHeadgear(gear.id);
+          this.hud.refreshProfileUi(this.profile);
+        },
+        onProfileChange: (nextProfile) => {
+          this.profile = nextProfile;
+          saveProfile(this.profile);
+          this.syncCombatModifiers();
+          const rankNum = getRankProgress(this.profile.totalXp).rankNumber;
+          const gear = resolveEquippedHeadgear(
+            this.profile.selectedHeadgearId,
+            rankNum,
+            this.profile.unlockedTitles,
+          );
+          this.match.setPlayerHeadgear(gear);
+          this.heroShowcase?.setHeadgear(gear.id);
+          this.lobbyHero?.setHeadgear(gear.id);
           this.playerAvatar?.setHeadgear(gear.id);
           this.hud.refreshProfileUi(this.profile);
         },
@@ -1051,7 +1087,21 @@ export class Game {
     this.viewmodel?.hideKillStar();
 
     const playerRank = getRankProgress(this.profile.totalXp).rankNumber;
-    this.match.setPlayerHeadgear(resolveEquippedHeadgear(this.profile.selectedHeadgearId, playerRank));
+    this.match.setPlayerHeadgear(
+      resolveEquippedHeadgear(
+        this.profile.selectedHeadgearId,
+        playerRank,
+        this.profile.unlockedTitles,
+      ),
+    );
+    this.syncCombatModifiers();
+    // Enforce rank/title weapon unlock inside real matches (POLİQON stays 100% open)
+    const primaryUnlock = getWeaponUnlockInfo(
+      setup.primaryWeapon,
+      playerRank,
+      this.profile.unlockedTitles,
+    );
+    const resolvedPrimary = primaryUnlock.unlocked ? setup.primaryWeapon : 'qargi';
     const spawnedBots = this.botManager.spawnRoster(
       setup.alliesCount,
       setup.enemiesCount,
@@ -1071,7 +1121,7 @@ export class Game {
     this.playerDeathAnimTime = 0;
     this.shotFovKick = 0;
     this.sprintFovBoost = 0;
-    this.weapons.resetForRespawn(setup.primaryWeapon);
+    this.weapons.resetForRespawn(resolvedPrimary);
     this.viewmodel?.setBurulganDual(false);
     this.hud.setBurulganDual(false);
     this.viewmodel?.applySkin(getSkinById(this.profile.selectedSkinId));
@@ -1406,6 +1456,23 @@ export class Game {
     });
   }
 
+  private syncCombatModifiers(): void {
+    const rankNum = getRankProgress(this.profile.totalXp).rankNumber;
+    const mods = computeCombatModifiers(this.profile, rankNum);
+    this.activeMoveSpeedMult = mods.moveSpeedMult;
+    this.activeAmmoDamageMult = mods.ammoDamageMult;
+    this.activeRangeDamageBonus = mods.rangeDamageBonus;
+    this.match.setPlayerArmor(mods.armorBonusHp, mods.armorDamageFactor);
+    this.weapons.setCombatModifiers({
+      fireRateMult: mods.fireRateMult,
+      recoilMult: mods.recoilMult,
+      firstShotSpreadMult: mods.firstShotSpreadMult,
+      ammoSpreadMult: mods.ammoSpreadMult,
+      reloadSpeedMult: mods.reloadSpeedMult,
+      weaponSwitchSpeedMult: mods.weaponSwitchSpeedMult,
+    });
+  }
+
   private grantPlayerXp(amount: number): void {
     const oldRank = getRankProgress(this.profile.totalXp).rankNumber;
     this.profile.totalXp += Math.max(0, Math.floor(amount));
@@ -1413,9 +1480,14 @@ export class Game {
 
     if (newProgress.rankNumber > oldRank) {
       const unlocked = getNewlyUnlockedSkins(oldRank, newProgress.rankNumber);
-      const gear = resolveEquippedHeadgear(this.profile.selectedHeadgearId, newProgress.rankNumber);
+      const gear = resolveEquippedHeadgear(
+        this.profile.selectedHeadgearId,
+        newProgress.rankNumber,
+        this.profile.unlockedTitles,
+      );
       this.match.setPlayerRank(newProgress.rankNumber);
       this.match.setPlayerHeadgear(gear);
+      this.syncCombatModifiers();
       this.heroShowcase?.setHeadgear(gear.id);
       this.lobbyHero?.setHeadgear(gear.id);
       this.hud.showRankUp(newProgress, unlocked);
@@ -1526,6 +1598,26 @@ export class Game {
       this.profile.totalKills += 1;
       if (headshot) this.profile.totalHeadshots += 1;
       this.profile.totalStars += kRes.addedStars.length;
+      this.profile.points = (this.profile.points ?? 500) + (headshot ? 25 : 15);
+      // Advance active Mission Card objectives & reward ribbons/medals/XP
+      let bonusMissionXp = 0;
+      const mKill = advanceMissionProgress(this.profile, { kind: 'kill' });
+      bonusMissionXp += mKill.xpEarned;
+      if (headshot) {
+        bonusMissionXp += advanceMissionProgress(this.profile, { kind: 'headshot' }).xpEarned;
+      }
+      if (weapon === 'awm' || weapon === 'leylek') {
+        bonusMissionXp += advanceMissionProgress(this.profile, { kind: 'sniper_kill' }).xpEarned;
+      } else if (weapon === 'qarmaq') {
+        bonusMissionXp += advanceMissionProgress(this.profile, { kind: 'melee_kill' }).xpEarned;
+      } else if (weapon === 'qumbara') {
+        bonusMissionXp += advanceMissionProgress(this.profile, { kind: 'grenade_kill' }).xpEarned;
+      }
+      if (bonusMissionXp > 0) {
+        this.grantPlayerXp(bonusMissionXp);
+      } else {
+        saveProfile(this.profile);
+      }
     }
 
     const kState = this.killTracker.getState();
@@ -1617,8 +1709,13 @@ export class Game {
     }
 
     this.profile.matchesPlayed += 1;
-    if (won) this.profile.matchesWon += 1;
-    this.grantPlayerXp(bonusXp);
+    this.profile.points = (this.profile.points ?? 500) + (won ? 250 : 120);
+    let missionWinXp = 0;
+    if (won) {
+      this.profile.matchesWon += 1;
+      missionWinXp = advanceMissionProgress(this.profile, { kind: 'match_win' }).xpEarned;
+    }
+    this.grantPlayerXp(bonusXp + missionWinXp);
     this.hud.refreshProfileUi(this.profile);
 
     const scores = this.match.getScores();
@@ -2168,6 +2265,7 @@ export class Game {
     if (this.input.consumeKeyPress('Digit4')) this.switchWeaponSlot('caxmaq');
     if (this.input.consumeKeyPress('Digit5')) this.switchWeaponSlot('qarmaq');
     if (this.input.consumeKeyPress('Digit6')) this.switchWeaponSlot('qumbara');
+    if (this.input.consumeKeyPress('Digit7')) this.switchWeaponSlot('awm');
     if (this.input.consumeKeyPress(kb.lastWeapon) && this.weapons.switchToLast()) {
       this.sound.playQuickSwitchClick();
     }
@@ -2199,7 +2297,7 @@ export class Game {
     this.player.applyLook(
       { deltaX: delta.x, deltaY: delta.y },
       this.settings,
-      this.weapons.getActiveId() === 'leylek',
+      this.weapons.getActiveId() === 'leylek' || this.weapons.getActiveId() === 'awm',
       this.weapons.getActiveZoom(),
     );
 
@@ -2282,7 +2380,8 @@ export class Game {
       isSniperScoped: this.weapons.isSniperScoped(),
       isAds: this.weapons.isAds(),
       activeZoom: this.weapons.getActiveZoom(),
-      weaponSpeedMultiplier: this.weapons.getActiveConfig().moveSpeedMultiplier,
+      weaponSpeedMultiplier:
+        (this.weapons.getActiveConfig().moveSpeedMultiplier ?? 1.0) * this.activeMoveSpeedMult,
     });
   }
 
@@ -2423,7 +2522,7 @@ export class Game {
 
     const shotId = this.nextShotId++;
     const cfg = this.weapons.getActiveConfig();
-    const isSniper = shot.weaponId === 'leylek';
+    const isSniper = shot.weaponId === 'leylek' || shot.weaponId === 'awm';
     const isSmg = shot.weaponId === 'burulgan';
     this.viewmodel.triggerFire(shot.weaponId, shot.dualHand);
     this.sound.playWeaponFire(shot.weaponId, null);
@@ -2509,7 +2608,10 @@ export class Game {
       z: this.tmpAimOrigin.z + this.tmpRayDir.z * cfg.range,
     };
 
-    const resolution = resolveBulletHits(intersections, cfg, fallbackEnd);
+    const resolution = resolveBulletHits(intersections, cfg, fallbackEnd, {
+      ammoDamageMult: this.activeAmmoDamageMult,
+      rangeDamageBonus: this.activeRangeDamageBonus,
+    });
 
     const muzzleWorld = this.viewmodel.getMuzzleWorldOffset(
       shot.weaponId,

@@ -47,6 +47,12 @@ export interface ResolvedTargetHit {
   penetrationMultiplier: number;
 }
 
+export interface BulletModifiers {
+  ammoDamageMult?: number;
+  rangeDamageBonus?: number;
+  armorFactor?: number;
+}
+
 export interface BulletResolution {
   targetHits: ResolvedTargetHit[];
   wallHits: ResolvedWallHit[];
@@ -55,16 +61,20 @@ export interface BulletResolution {
 }
 
 /**
- * Pure, testable ballistic ray resolution.
- * Supports hitzone multipliers (head x2.5, body x1.0, leg x0.8), deduplicates
- * entry/exit faces on the same wall and multi-collider hits on the same target,
- * and applies penetration rules (e.g., LEYLEK pierces 1 thin wall and 1 target at x0.85 each).
+ * Pure Point Blank-style damage pipeline:
+ *   final = (baseDamage * ammoDamageMult * dropoffMult) * HITZONE_MULTIPLIERS[zone] * penetrationMult * armorFactor
+ * Supports hitzone multipliers (head x4.0, body x1.0, leg x0.72), range dropoff,
+ * entry/exit wall deduplication, and penetration rules.
  */
 export function resolveBulletHits(
   intersections: readonly BallisticIntersection[],
   weapon: WeaponConfig,
   fallbackEndPoint: Vec3Like,
+  modifiers?: BulletModifiers,
 ): BulletResolution {
+  const ammoDamageMult = modifiers?.ammoDamageMult ?? 1.0;
+  const rangeDamageBonus = modifiers?.rangeDamageBonus ?? 0;
+  const armorFactor = modifiers?.armorFactor ?? 1.0;
   const sorted = [...intersections].sort((a, b) => a.distance - b.distance);
 
   const targetHits: ResolvedTargetHit[] = [];
@@ -113,8 +123,22 @@ export function resolveBulletHits(
     }
     seenTargetIds.add(hit.targetId);
 
+    let dropoffMult = 1.0;
+    if (weapon.dropoff && hit.distance > weapon.dropoff.startMeters) {
+      const span = Math.max(0.01, weapon.dropoff.endMeters - weapon.dropoff.startMeters);
+      const t = Math.min(1, (hit.distance - weapon.dropoff.startMeters) / span);
+      const rawDrop = 1 - t * (1 - weapon.dropoff.minMultiplier);
+      dropoffMult = Math.min(1.0, rawDrop + rangeDamageBonus * t);
+    }
+
     const damage = Math.round(
-      weapon.damage * HITZONE_MULTIPLIERS[hit.zone] * cumulativeMultiplier * 10,
+      weapon.damage *
+        ammoDamageMult *
+        dropoffMult *
+        HITZONE_MULTIPLIERS[hit.zone] *
+        cumulativeMultiplier *
+        armorFactor *
+        10,
     ) / 10;
 
     targetHits.push({

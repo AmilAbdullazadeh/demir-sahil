@@ -78,11 +78,18 @@ export class WeaponSystem {
   private swayPhase = 0;
   private grenadesRemaining: number = GRENADE_CONFIG.countPerLife;
   private grenadeCooldown = 0;
+  private fireRateMult = 1.0;
+  private recoilMult = 1.0;
+  private firstShotSpreadMult = 1.0;
+  private ammoSpreadMult = 1.0;
+  private reloadSpeedMult = 1.0;
+  private weaponSwitchSpeedMult = 1.0;
 
   constructor() {
     this.states = {
       qargi: this.createInitialState('qargi'),
       leylek: this.createInitialState('leylek'),
+      awm: this.createInitialState('awm'),
       caxmaq: this.createInitialState('caxmaq'),
       qarmaq: this.createInitialState('qarmaq'),
       burulgan: this.createInitialState('burulgan'),
@@ -90,6 +97,22 @@ export class WeaponSystem {
     };
     this.breathRemaining = WEAPONS.leylek.holdBreath?.maxDuration ?? 3.0;
     this.states.qargi.drawTimer = WEAPONS.qargi.drawTime;
+  }
+
+  public setCombatModifiers(mods: {
+    fireRateMult?: number;
+    recoilMult?: number;
+    firstShotSpreadMult?: number;
+    ammoSpreadMult?: number;
+    reloadSpeedMult?: number;
+    weaponSwitchSpeedMult?: number;
+  }): void {
+    this.fireRateMult = Math.max(0.8, Math.min(1.3, mods.fireRateMult ?? 1.0));
+    this.recoilMult = Math.max(0.7, Math.min(1.25, mods.recoilMult ?? 1.0));
+    this.firstShotSpreadMult = Math.max(0.65, Math.min(1.3, mods.firstShotSpreadMult ?? 1.0));
+    this.ammoSpreadMult = Math.max(0.8, Math.min(1.4, mods.ammoSpreadMult ?? 1.0));
+    this.reloadSpeedMult = Math.max(0.85, Math.min(1.5, mods.reloadSpeedMult ?? 1.0));
+    this.weaponSwitchSpeedMult = Math.max(0.85, Math.min(1.75, mods.weaponSwitchSpeedMult ?? 1.0));
   }
 
   public getActiveId(): WeaponId {
@@ -119,7 +142,8 @@ export class WeaponSystem {
 
   public getEffectiveReloadTime(id: WeaponId = this.activeId): number {
     const base = WEAPONS[id].reloadTime;
-    return id === 'burulgan' && this.burulganDual ? base * DUAL_BURULGAN_RELOAD_MULT : base;
+    const dualScaled = id === 'burulgan' && this.burulganDual ? base * DUAL_BURULGAN_RELOAD_MULT : base;
+    return dualScaled / this.reloadSpeedMult;
   }
 
   public isReloadEmpty(): boolean {
@@ -190,7 +214,8 @@ export class WeaponSystem {
   }
 
   private getEffectiveRpm(cfg: WeaponConfig): number {
-    return this.isDualBurulganActive(cfg.id) ? cfg.rpm * DUAL_BURULGAN_RPM_MULT : cfg.rpm;
+    const base = this.isDualBurulganActive(cfg.id) ? cfg.rpm * DUAL_BURULGAN_RPM_MULT : cfg.rpm;
+    return base * this.fireRateMult;
   }
 
   public getGrenadesRemaining(): number {
@@ -210,7 +235,7 @@ export class WeaponSystem {
   }
 
   public refillPoliqonAmmo(): void {
-    for (const id of ['qargi', 'leylek', 'burulgan', 'caxmaq'] as const) {
+    for (const id of ['qargi', 'leylek', 'awm', 'burulgan', 'caxmaq'] as const) {
       this.states[id].reserveAmmo = WEAPONS[id].reserveAmmo;
     }
     this.grenadesRemaining = GRENADE_CONFIG.countPerLife;
@@ -221,6 +246,7 @@ export class WeaponSystem {
   public resetForRespawn(primaryId: PrimaryWeaponId, instantReady = false): void {
     this.states.qargi = this.createInitialState('qargi');
     this.states.leylek = this.createInitialState('leylek');
+    this.states.awm = this.createInitialState('awm');
     this.states.caxmaq = this.createInitialState('caxmaq');
     this.states.qarmaq = this.createInitialState('qarmaq');
     this.states.burulgan = this.createInitialState('burulgan');
@@ -252,7 +278,10 @@ export class WeaponSystem {
   }
 
   public isSniperScoped(): boolean {
-    return this.activeId === 'leylek' && this.getActiveState().zoomIndex > 0;
+    return (
+      (this.activeId === 'leylek' || this.activeId === 'awm') &&
+      this.getActiveState().zoomIndex > 0
+    );
   }
 
   public isHoldingBreath(): boolean {
@@ -284,7 +313,9 @@ export class WeaponSystem {
     const st = this.getActiveState();
     const reloadTime =
       st.reloadDuration > 0 ? st.reloadDuration : this.getEffectiveReloadTime(cfg.id);
-    if (st.drawTimer > 0) return 1 - st.drawTimer / cfg.drawTime;
+    if (st.drawTimer > 0) {
+      return 1 - st.drawTimer / Math.max(0.01, cfg.drawTime / this.weaponSwitchSpeedMult);
+    }
     if (st.reloadTimer > 0 && reloadTime > 0) return 1 - st.reloadTimer / Math.max(0.01, reloadTime);
     if (st.throwTimer > 0) return 1 - st.throwTimer / 0.46;
     if (st.meleeTimer > 0) {
@@ -324,6 +355,10 @@ export class WeaponSystem {
     if (st.recoilShotIndex >= cfg.accurateShotCount) {
       spread += Math.min(0.9, (st.recoilShotIndex - cfg.accurateShotCount + 1) * 0.08);
     }
+    if (st.recoilShotIndex < 1) {
+      spread *= this.firstShotSpreadMult;
+    }
+    spread *= this.ammoSpreadMult;
     return spread;
   }
 
@@ -358,9 +393,10 @@ export class WeaponSystem {
     this.activeMeleeVariant = 'light_left';
     this.activeMeleeDuration = 60 / WEAPONS.qarmaq.rpm;
     const next = this.states[id];
-    next.drawTimer = WEAPONS[id].drawTime;
-    if (id === 'leylek') {
-      next.fireCooldown = Math.min(next.fireCooldown, next.drawTimer + 0.36);
+    next.drawTimer = WEAPONS[id].drawTime / this.weaponSwitchSpeedMult;
+    if (id === 'leylek' || id === 'awm') {
+      // Point Blank Q + Q quick-swap: cancels long bolt animation while keeping fair anti-spam buffer
+      next.fireCooldown = Math.min(next.fireCooldown, next.drawTimer + 0.36 / this.weaponSwitchSpeedMult);
     }
     next.inspectTimer = 0;
     next.zoomIndex = 0;
@@ -433,8 +469,8 @@ export class WeaponSystem {
       }
     }
 
-    // Mouse wheel toggles between 4x and 8x when Leylek is scoped
-    if (cfg.id === 'leylek' && st.zoomIndex > 0 && input.wheelDelta !== 0) {
+    // Mouse wheel toggles between 4x and 8x when Leylek or AWM is scoped
+    if ((cfg.id === 'leylek' || cfg.id === 'awm') && st.zoomIndex > 0 && input.wheelDelta !== 0) {
       st.zoomIndex = st.zoomIndex === 1 ? 2 : 1;
     }
 
@@ -589,7 +625,7 @@ export class WeaponSystem {
 
       if (cfg.fireMode === 'bolt') {
         st.boltTimer = cycleSeconds;
-        if (cfg.id === 'leylek' && st.zoomIndex > 0) {
+        if ((cfg.id === 'leylek' || cfg.id === 'awm') && st.zoomIndex > 0) {
           st.zoomIndex = 0;
           this.holdingBreath = false;
         }
@@ -606,10 +642,10 @@ export class WeaponSystem {
         isMelee: false,
         ...(dualHand ? { dualHand } : {}),
         spreadDeg,
-        recoilPitchDeg: recoil.pitchDeg,
-        recoilYawDeg: recoil.yawDeg,
-        cameraKickPitchDeg: cfg.cameraKickPitch,
-        cameraKickYawDeg: cfg.cameraKickYaw * (idx % 2 === 0 ? 1 : -1),
+        recoilPitchDeg: recoil.pitchDeg * this.recoilMult,
+        recoilYawDeg: recoil.yawDeg * this.recoilMult,
+        cameraKickPitchDeg: cfg.cameraKickPitch * this.recoilMult,
+        cameraKickYawDeg: cfg.cameraKickYaw * this.recoilMult * (idx % 2 === 0 ? 1 : -1),
         shotIndex: idx,
       };
     }
@@ -641,8 +677,9 @@ export class WeaponSystem {
   private startReload(cfg: WeaponConfig, st: WeaponRuntimeState): void {
     const wasEmpty = st.magAmmo === 0;
     const baseDur = wasEmpty && cfg.emptyReloadTime ? cfg.emptyReloadTime : cfg.reloadTime;
-    const dur =
+    const dualScaled =
       cfg.id === 'burulgan' && this.burulganDual ? baseDur * DUAL_BURULGAN_RELOAD_MULT : baseDur;
+    const dur = dualScaled / this.reloadSpeedMult;
     st.reloadWasEmpty = wasEmpty;
     st.reloadDuration = dur;
     st.reloadTimer = dur;

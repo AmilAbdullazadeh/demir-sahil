@@ -64,14 +64,17 @@ describe('Balance Audit — DƏMİR SAHİL Specification', () => {
     expect(WEAPONS.caxmaq.slot).toBe(4);
     expect(WEAPONS.qarmaq.slot).toBe(5);
     expect(WEAPONS.qumbara.slot).toBe(6);
+    expect(WEAPONS.awm.slot).toBe(7);
+    expect(WEAPONS.awm.damage).toBe(102);
+    expect(WEAPONS.awm.fireMode).toBe('bolt');
     expect(WEAPONS.qumbara.fireMode).toBe('throwable');
   });
 
   it('matches hit-zone multipliers', () => {
     expect(HITZONE_MULTIPLIERS).toEqual({
-      head: 2.5,
+      head: 4.0,
       body: 1.0,
-      leg: 0.8,
+      leg: 0.72,
     });
   });
 

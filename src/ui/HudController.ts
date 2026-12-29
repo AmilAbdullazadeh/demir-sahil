@@ -41,6 +41,24 @@ import {
   type MatchSetupOptions,
 } from '../config/match';
 import {
+  AMMO_TYPES,
+  ARMOR_TIERS,
+  canUnlockTitle,
+  computeCombatModifiers,
+  getUnlockedTitleSlots,
+  getWeaponUnlockInfo,
+  MISSION_CARDS,
+  QUICK_CHANGE_UNLOCK_RANK,
+  TITLE_BRANCH_NAMES,
+  TITLES,
+  toggleEquipTitleInProfile,
+  unlockTitleInProfile,
+  type AmmoTypeId,
+  type ArmorTierId,
+  type TitleBranch,
+  type TitleId,
+} from '../config/progression';
+import {
   getRankProgress,
   MAX_RANK,
   WEAPON_SKINS,
@@ -174,6 +192,7 @@ export interface HudCallbacks {
   onHeadgearSelect?: (id: HeadgearId) => void;
   onCharacterSelect?: (id: CharacterId) => void;
   onResetCareer?: () => void;
+  onProfileChange?: (next: PlayerProfile) => void;
   onCycleCameraMode?: () => void;
   onShowcaseModeChange?: (mode: 'character' | 'weapon') => void;
   onProfileIdentityChange: (callsign: string, squadTag: string) => void;
@@ -572,7 +591,7 @@ export class HudController {
   private renderedStarIds = '';
   private countUpRaf = 0;
   private activeSettingsTab = 'game';
-  private activeHubTab: 'room' | 'armory' | 'ranks' | 'settings' = 'room';
+  private activeHubTab: 'room' | 'armory' | 'titles' | 'ranks' | 'settings' = 'room';
   private armoryWeaponId: WeaponId = 'qargi';
   private grenadeVariant: GrenadeVariantId = 'f1';
   private cameraMode: PlayerCameraMode = 'first';
@@ -695,6 +714,7 @@ export class HudController {
     this.slotCards = {
       qargi: this.mustGet('[data-slot="qargi"]'),
       leylek: this.mustGet('[data-slot="leylek"]'),
+      awm: this.mustGet('[data-slot="awm"]'),
       burulgan: this.mustGet('[data-slot="burulgan"]'),
       caxmaq: this.mustGet('[data-slot="caxmaq"]'),
       qarmaq: this.mustGet('[data-slot="qarmaq"]'),
@@ -875,6 +895,7 @@ export class HudController {
     } else {
       this.setupSection.classList.add('hidden');
       this.root.querySelector('[data-hpane="armory"]')?.classList.add('hidden');
+      this.root.querySelector('[data-hpane="titles"]')?.classList.add('hidden');
       this.root.querySelector('[data-hpane="ranks"]')?.classList.add('hidden');
       this.root.querySelector('[data-hpane="settings"]')?.classList.remove('hidden');
     }
@@ -928,6 +949,8 @@ export class HudController {
     });
 
     this.hubRanksGrid.innerHTML = renderAllRanksTableHtml(progress.rankNumber);
+    this.renderTitlesAndMissions(progress.rankNumber);
+    this.syncPrimaryWeaponSelectLocks(progress.rankNumber);
 
     this.skinPickerEl.innerHTML = WEAPON_SKINS.map((skin) => {
       const unlocked = skin.unlockRank <= progress.rankNumber;
@@ -1034,32 +1057,192 @@ export class HudController {
     });
   }
 
+  private syncPrimaryWeaponSelectLocks(rankNumber: number): void {
+    const sel = this.root.querySelector<HTMLSelectElement>('#ds-setup-primary');
+    if (!sel) return;
+    const unlockedTitles = this.profile.unlockedTitles ?? [];
+    const primaries: PrimaryWeaponId[] = ['qargi', 'burulgan', 'awm', 'leylek'];
+    sel.innerHTML = primaries
+      .map((wid) => {
+        const info = getWeaponUnlockInfo(wid, rankNumber, unlockedTitles);
+        const lockNote = info.unlocked ? '' : ` [${info.requirementAz}]`;
+        return `<option value="${wid}" ${this.setup.primaryWeapon === wid ? 'selected' : ''} ${info.unlocked ? '' : 'disabled'}>${AZ.weapons[wid].name} — ${AZ.weapons[wid].type}${lockNote}</option>`;
+      })
+      .join('');
+    if (!getWeaponUnlockInfo(this.setup.primaryWeapon, rankNumber, unlockedTitles).unlocked) {
+      sel.value = 'qargi';
+    }
+  }
+
+  private renderTitlesAndMissions(rankNumber: number): void {
+    const panel = this.root.querySelector<HTMLElement>('[data-hpane="titles"]');
+    if (!panel) return;
+
+    const p = this.profile;
+    const unlocked = p.unlockedTitles ?? [];
+    const equipped = p.equippedTitles ?? [];
+    const mods = computeCombatModifiers(p, rankNumber);
+    const maxSlots = getUnlockedTitleSlots(rankNumber);
+    const activeCardId = p.activeMissionCardId ?? 'card_assault';
+    const activeCard = MISSION_CARDS.find((c) => c.id === activeCardId) ?? MISSION_CARDS[0];
+    const counts = p.missionTaskCounts ?? {};
+
+    const branches: TitleBranch[] = ['assault', 'recon', 'sniper', 'support'];
+    const branchColsHtml = branches
+      .map((br) => {
+        const items = TITLES.filter((t) => t.branch === br);
+        const cardsHtml = items
+          .map((t) => {
+            const isUnlocked = unlocked.includes(t.id);
+            const isEquipped = equipped.includes(t.id);
+            const check = canUnlockTitle(t.id, rankNumber, p);
+            const costParts: string[] = [];
+            if (t.costRibbons > 0) costParts.push(`${t.costRibbons} Lent`);
+            if (t.costMedals > 0) costParts.push(`${t.costMedals} Medal`);
+            if (t.costMasterMedals > 0) costParts.push(`${t.costMasterMedals} Usta`);
+            const btnHtml = isUnlocked
+              ? `<button type="button" class="ds-title-btn ${isEquipped ? 'active' : ''}" data-title-equip="${t.id}">${isEquipped ? 'Çıxart' : 'Tax'}</button>`
+              : `<button type="button" class="ds-title-btn unlock" data-title-unlock="${t.id}" ${check.ok ? '' : 'disabled'} title="${escapeHtml(check.reasonAz)}">${check.ok ? 'Aç' : `R${t.unlockRank}`}</button>`;
+            return `
+              <div class="ds-title-node ${isUnlocked ? 'unlocked' : ''} ${isEquipped ? 'equipped' : ''}">
+                <div class="ds-title-node-top">
+                  <strong>${t.nameAz}</strong>
+                  <small>R${t.unlockRank}</small>
+                </div>
+                <div class="ds-title-buff">+ ${t.buffTextAz}</div>
+                <div class="ds-title-debuff">- ${t.debuffTextAz}</div>
+                <div class="ds-title-foot">
+                  <span>${isUnlocked ? (isEquipped ? 'AKTİV' : 'AÇIQ') : costParts.join(' · ')}</span>
+                  ${btnHtml}
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+        return `<div class="ds-title-col"><h3>${TITLE_BRANCH_NAMES[br]}</h3>${cardsHtml}</div>`;
+      })
+      .join('');
+
+    const cardsTabsHtml = MISSION_CARDS.map((c) => {
+      const act = c.id === activeCard.id;
+      return `<button type="button" class="ds-mcard-tab ${act ? 'active' : ''}" data-mcard-id="${c.id}">${c.nameAz}</button>`;
+    }).join('');
+
+    const tasksHtml = activeCard.tasks
+      .map((t) => {
+        const cur = Math.min(t.target, counts[t.id] ?? 0);
+        const pct = Math.round((cur / t.target) * 100);
+        const done = cur >= t.target;
+        return `
+          <div class="ds-mtask ${done ? 'done' : ''}">
+            <div class="ds-mtask-top">
+              <span>${t.labelAz}</span>
+              <strong>${cur} / ${t.target} ${done ? '✓' : ''}</strong>
+            </div>
+            <div class="ds-mtask-bar"><i style="width:${pct}%"></i></div>
+          </div>
+        `;
+      })
+      .join('');
+
+    panel.innerHTML = `
+      <div class="ds-titles-bar">
+        <div class="ds-titles-currencies">
+          <span>Point: <strong>${(p.points ?? 500).toLocaleString()}</strong></span>
+          <span>Lent: <strong>${p.ribbons ?? 0}</strong></span>
+          <span>Medal: <strong>${p.medals ?? 0}</strong></span>
+          <span>Usta: <strong>${p.masterMedals ?? 0}</strong></span>
+        </div>
+        <div class="ds-titles-slots">
+          Slot: <strong>${mods.activeTitleCount} / ${maxSlots}</strong>
+          ${maxSlots === 0 ? '<small>(R8-də açılır)</small>' : ''}
+        </div>
+      </div>
+      <div class="ds-mods-strip">
+        <span>Atış: <strong>×${mods.fireRateMult.toFixed(2)}</strong></span>
+        <span>Təpmə: <strong>×${mods.recoilMult.toFixed(2)}</strong></span>
+        <span>Sürət: <strong>×${mods.moveSpeedMult.toFixed(2)}</strong></span>
+        <span>Reload: <strong>×${mods.reloadSpeedMult.toFixed(2)}</strong></span>
+        <span>Q+Q Switch: <strong>×${mods.weaponSwitchSpeedMult.toFixed(2)}</strong></span>
+        <span>Zərər: <strong>×${mods.ammoDamageMult.toFixed(2)}</strong></span>
+      </div>
+      <div class="ds-titles-grid">${branchColsHtml}</div>
+      <div class="ds-missions-box">
+        <div class="ds-missions-head">
+          <h3>Missiya Kartları</h3>
+          <span>Tamamlanıb: <strong>${p.completedCardsCount ?? 0}</strong></span>
+        </div>
+        <div class="ds-mcard-tabs">${cardsTabsHtml}</div>
+        <div class="ds-mtasks-grid">${tasksHtml}</div>
+        <div class="ds-mcard-reward">
+          Mükafat: +${activeCard.rewardPoints} Point · +${activeCard.rewardXp.toLocaleString()} XP · +${activeCard.rewardMedals} Medal${activeCard.rewardMasterMedals > 0 ? ` · +${activeCard.rewardMasterMedals} Usta Medalı` : ''}
+        </div>
+      </div>
+    `;
+
+    panel.querySelectorAll<HTMLButtonElement>('[data-title-unlock]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.titleUnlock as TitleId | undefined;
+        if (!id || !unlockTitleInProfile(this.profile, id, rankNumber)) return;
+        this.callbacks.onProfileChange?.({ ...this.profile });
+        this.refreshProfileUi(this.profile);
+      });
+    });
+
+    panel.querySelectorAll<HTMLButtonElement>('[data-title-equip]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.titleEquip as TitleId | undefined;
+        if (!id) return;
+        toggleEquipTitleInProfile(this.profile, id, rankNumber);
+        this.callbacks.onProfileChange?.({ ...this.profile });
+        this.refreshProfileUi(this.profile);
+      });
+    });
+
+    panel.querySelectorAll<HTMLButtonElement>('[data-mcard-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.mcardId;
+        if (!id) return;
+        this.profile.activeMissionCardId = id;
+        this.callbacks.onProfileChange?.({ ...this.profile });
+        this.refreshProfileUi(this.profile);
+      });
+    });
+  }
+
   private renderHeadgearSelector(
     container: HTMLElement,
     rankNumber: number,
     compact: boolean,
   ): void {
-    const equipped = resolveEquippedHeadgear(this.profile.selectedHeadgearId, rankNumber);
+    const unlockedTitles = this.profile.unlockedTitles ?? [];
+    const equipped = resolveEquippedHeadgear(this.profile.selectedHeadgearId, rankNumber, unlockedTitles);
     container.innerHTML = HEADGEAR_LIST.map((spec) => {
-      const unlocked = isHeadgearUnlocked(spec.id, rankNumber);
+      const unlocked = isHeadgearUnlocked(spec.id, rankNumber, unlockedTitles);
       const isActive = equipped.id === spec.id;
       const hsPct = Math.round((1 - spec.headshotDamageMultiplier) * 100);
       const hpBadge = AZ.headgear.bonusHpFmt(spec.bonusHp);
       const hsBadge = AZ.headgear.hsProtectFmt(hsPct);
+      const lockText = spec.unlockTitleId
+        ? `R${spec.unlockRank}+ və ya ${TITLES.find((t) => t.id === spec.unlockTitleId)?.nameAz ?? ''}`
+        : AZ.headgear.lockedMayor;
       const metaText = unlocked
         ? compact
           ? spec.bonusHp > 0
             ? `+${spec.bonusHp} · -${hsPct}%`
             : hpBadge
           : `${hpBadge} · ${hsBadge}`
-        : AZ.headgear.lockedMayor;
-      const commanderCls = spec.id === 'red_beret' ? 'commander' : '';
+        : lockText;
+      const commanderCls =
+        spec.id === 'red_beret' || spec.id === 'blue_beret' || spec.id === 'yellow_beret'
+          ? 'commander'
+          : '';
       return `
         <button type="button"
           class="ds-hg-btn ${commanderCls} ${isActive ? 'active' : ''} ${unlocked ? '' : 'locked'}"
           data-headgear-select="${spec.id}"
           ${unlocked ? '' : 'disabled'}
-          title="${unlocked ? `${spec.nameAz} (${hpBadge} · ${hsBadge})` : AZ.headgear.lockedMayor}">
+          title="${unlocked ? `${spec.nameAz} (${hpBadge} · ${hsBadge})` : lockText}">
           <span class="ds-hg-top">
             <i class="ds-hg-swatch" style="background:${spec.swatchCss}"></i>
             <strong class="ds-hg-name">${spec.nameAz}</strong>
@@ -1074,7 +1257,7 @@ export class HudController {
       btn.addEventListener('click', () => {
         if (btn.disabled) return;
         const id = btn.dataset.headgearSelect as HeadgearId | undefined;
-        if (!id || !isHeadgearUnlocked(id, rankNumber)) return;
+        if (!id || !isHeadgearUnlocked(id, rankNumber, unlockedTitles)) return;
         this.profile.selectedHeadgearId = id;
         this.callbacks.onHeadgearSelect?.(id);
         this.refreshProfileUi(this.profile);
@@ -1085,18 +1268,41 @@ export class HudController {
   private renderLoadoutAndRoom(playerRank: number): void {
     const primary = this.setup.primaryWeapon;
     const skin = WEAPON_SKINS.find((s) => s.id === this.profile.selectedSkinId) ?? WEAPON_SKINS[0];
-    const gear = resolveEquippedHeadgear(this.profile.selectedHeadgearId, playerRank);
-    const effectiveMaxHp = MATCH_CONFIG.playerMaxHp + Math.max(0, Math.round(gear.bonusHp));
+    const gear = resolveEquippedHeadgear(
+      this.profile.selectedHeadgearId,
+      playerRank,
+      this.profile.unlockedTitles,
+    );
+    const mods = computeCombatModifiers(this.profile, playerRank);
+    const effectiveMaxHp =
+      MATCH_CONFIG.playerMaxHp + Math.max(0, Math.round(gear.bonusHp)) + mods.armorBonusHp;
+    const armorId: ArmorTierId = this.profile.selectedArmorId ?? 'standard';
+    const ammoId: AmmoTypeId = this.profile.selectedAmmoId ?? 'fmj';
+    const qcUnlocked = playerRank >= QUICK_CHANGE_UNLOCK_RANK;
+    const qcOn = Boolean(this.profile.quickChangeEnabled) && qcUnlocked;
+    const armorOpts = ARMOR_TIERS.map((a) => {
+      const ok = playerRank >= a.unlockRank;
+      return `<option value="${a.id}" ${armorId === a.id ? 'selected' : ''} ${ok ? '' : 'disabled'}>${a.baseHp} HP${ok ? '' : ` (R${a.unlockRank})`}</option>`;
+    }).join('');
+    const ammoOpts = AMMO_TYPES.map((am) => {
+      const ok = playerRank >= am.unlockRank;
+      return `<option value="${am.id}" ${ammoId === am.id ? 'selected' : ''} ${ok ? '' : 'disabled'}>${am.id === 'hollow_point' ? 'HP +12%' : 'FMJ'}${ok ? '' : ` (R${am.unlockRank})`}</option>`;
+    }).join('');
     this.lobbyLoadoutEl.innerHTML = `
       <div class="ds-loadout-head">
         <h2>${AZ.lobby.loadoutTitle}</h2>
         <span class="ds-skin-mini"><i style="background:${skin.swatchCss}"></i>${skin.nameAz}</span>
       </div>
       <div class="ds-loadout-strip">
-        <div class="active"><kbd>1/2/3</kbd><strong>${AZ.weapons[primary].name}</strong></div>
+        <div class="active"><kbd>1/2/3/7</kbd><strong>${AZ.weapons[primary].name}</strong></div>
         <div><kbd>4</kbd><span>${AZ.weapons.caxmaq.name}</span></div>
         <div><kbd>5</kbd><span>${AZ.weapons.qarmaq.name}</span></div>
         <div><kbd>6/G</kbd><span>${AZ.weapons.qumbara.name}</span></div>
+      </div>
+      <div class="ds-tac-row">
+        <label><span>Zireh</span><select id="ds-tac-armor">${armorOpts}</select></label>
+        <label><span>Patron</span><select id="ds-tac-ammo">${ammoOpts}</select></label>
+        <button type="button" id="ds-tac-qc" class="ds-qc-btn ${qcOn ? 'active' : ''}" ${qcUnlocked ? '' : 'disabled'} title="${qcUnlocked ? 'Q+Q Sürətli Dəyişmə (+28%)' : `R${QUICK_CHANGE_UNLOCK_RANK}-də açılır`}">Q+Q ${qcUnlocked ? (qcOn ? 'AÇIQ' : 'BAĞLI') : `R${QUICK_CHANGE_UNLOCK_RANK}`}</button>
       </div>
       <div class="ds-lobby-headgear">
         <div class="ds-lobby-hg-head">
@@ -1119,6 +1325,22 @@ export class HudController {
         : 'ayla';
       this.renderCharacterSelector(lobbyCharEl, selectedChar);
     }
+    this.lobbyLoadoutEl.querySelector<HTMLSelectElement>('#ds-tac-armor')?.addEventListener('change', (e) => {
+      this.profile.selectedArmorId = (e.target as HTMLSelectElement).value as ArmorTierId;
+      this.callbacks.onProfileChange?.({ ...this.profile });
+      this.refreshProfileUi(this.profile);
+    });
+    this.lobbyLoadoutEl.querySelector<HTMLSelectElement>('#ds-tac-ammo')?.addEventListener('change', (e) => {
+      this.profile.selectedAmmoId = (e.target as HTMLSelectElement).value as AmmoTypeId;
+      this.callbacks.onProfileChange?.({ ...this.profile });
+      this.refreshProfileUi(this.profile);
+    });
+    this.lobbyLoadoutEl.querySelector<HTMLButtonElement>('#ds-tac-qc')?.addEventListener('click', () => {
+      if (playerRank < QUICK_CHANGE_UNLOCK_RANK) return;
+      this.profile.quickChangeEnabled = !this.profile.quickChangeEnabled;
+      this.callbacks.onProfileChange?.({ ...this.profile });
+      this.refreshProfileUi(this.profile);
+    });
     const lobbyHgEl = this.lobbyLoadoutEl.querySelector<HTMLElement>('.ds-lobby-headgear-list');
     if (lobbyHgEl) {
       this.renderHeadgearSelector(lobbyHgEl, playerRank, true);
@@ -2232,7 +2454,7 @@ export class HudController {
     // Hub main tabs (Otaq / Silahxana / Rütbələr / Ayarlar)
     this.root.querySelectorAll<HTMLButtonElement>('[data-htab]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const next = btn.dataset.htab as 'room' | 'armory' | 'ranks' | 'settings';
+        const next = btn.dataset.htab as 'room' | 'armory' | 'titles' | 'ranks' | 'settings';
         if (!next) return;
         this.activeHubTab = next;
         this.applyHubTabVisibility();
@@ -2659,6 +2881,7 @@ export class HudController {
           <div class="ds-slot" data-slot="caxmaq"><kbd>4</kbd> ${AZ.weapons.caxmaq.name}</div>
           <div class="ds-slot" data-slot="qarmaq"><kbd>5</kbd> ${AZ.weapons.qarmaq.name}</div>
           <div class="ds-slot" data-slot="qumbara"><kbd>6</kbd> ${AZ.weapons.qumbara.name}</div>
+          <div class="ds-slot" data-slot="awm"><kbd>7</kbd> ${AZ.weapons.awm.name}</div>
           <div class="ds-grenade-badge">G · 1</div>
         </div>
         <button type="button" class="ds-dual-toggle-btn hidden" title="${AZ.hud.dualToggleSingle}">${AZ.hud.dualToggleSingle}</button>
@@ -2763,9 +2986,12 @@ export class HudController {
             <nav class="ds-hub-tabs">
               <button type="button" class="ds-hub-tab active" data-htab="room">${AZ.hubTabs.room}</button>
               <button type="button" class="ds-hub-tab" data-htab="armory">${AZ.hubTabs.armory}</button>
+              <button type="button" class="ds-hub-tab" data-htab="titles">${AZ.hubTabs.titles}</button>
               <button type="button" class="ds-hub-tab" data-htab="ranks">${AZ.hubTabs.ranks}</button>
               <button type="button" class="ds-hub-tab" data-htab="settings">${AZ.hubTabs.settings}</button>
             </nav>
+
+            <section class="ds-panel-box ds-hub-titles-panel hidden" data-hpane="titles"></section>
 
             <section class="ds-panel-box ds-setup-section" data-hpane="room">
               <div class="ds-room-roster"></div>
@@ -2802,6 +3028,7 @@ export class HudController {
                   <select id="ds-setup-primary">
                     <option value="qargi" ${setup.primaryWeapon === 'qargi' ? 'selected' : ''}>${AZ.weapons.qargi.name} — ${AZ.weapons.qargi.type}</option>
                     <option value="burulgan" ${setup.primaryWeapon === 'burulgan' ? 'selected' : ''}>${AZ.weapons.burulgan.name} — ${AZ.weapons.burulgan.type}</option>
+                    <option value="awm" ${setup.primaryWeapon === 'awm' ? 'selected' : ''}>${AZ.weapons.awm.name} — ${AZ.weapons.awm.type}</option>
                     <option value="leylek" ${setup.primaryWeapon === 'leylek' ? 'selected' : ''}>${AZ.weapons.leylek.name} — ${AZ.weapons.leylek.type}</option>
                   </select>
                 </label>
@@ -2821,6 +3048,7 @@ export class HudController {
                 <button type="button" class="ds-armory-chip" data-armory-wpn="caxmaq"><kbd>4</kbd> ${AZ.weapons.caxmaq.name}</button>
                 <button type="button" class="ds-armory-chip" data-armory-wpn="qarmaq"><kbd>5</kbd> ${AZ.weapons.qarmaq.name}</button>
                 <button type="button" class="ds-armory-chip" data-armory-wpn="qumbara"><kbd>6</kbd> ${AZ.weapons.qumbara.name}</button>
+                <button type="button" class="ds-armory-chip" data-armory-wpn="awm"><kbd>7</kbd> ${AZ.weapons.awm.name}</button>
               </div>
               <div class="ds-armory-stage">
                 <span class="ds-armory-hint">${AZ.armory.dragHint}</span>

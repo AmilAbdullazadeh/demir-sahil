@@ -63,6 +63,8 @@ export class MatchManager {
   private timeRemaining: number = MATCH_CONFIG.timeLimitSeconds;
 
   private playerHeadgear: HeadgearSpec = getHeadgearById('none');
+  private playerArmorBonusHp = 0;
+  private playerArmorDamageFactor = 1.0;
   private playerMaxHp: number = MATCH_CONFIG.playerMaxHp;
   private playerHp: number = MATCH_CONFIG.playerMaxHp;
   private playerHeadshotBlocksRemaining = 0;
@@ -78,13 +80,35 @@ export class MatchManager {
 
   public setPlayerHeadgear(spec: HeadgearSpec): void {
     this.playerHeadgear = spec;
-    this.playerMaxHp = MATCH_CONFIG.playerMaxHp + Math.max(0, Math.round(spec.bonusHp));
+    this.recomputePlayerMaxHp();
     this.playerHeadshotBlocksRemaining = spec.headshotBlockCharges;
     if (this.phase === 'setup') {
       this.playerHp = this.playerMaxHp;
     } else if (this.playerAlive) {
       this.playerHp = Math.min(this.playerHp, this.playerMaxHp);
     }
+  }
+
+  public setPlayerArmor(bonusHp: number, damageFactor: number): void {
+    this.playerArmorBonusHp = Math.max(0, Math.round(bonusHp));
+    this.playerArmorDamageFactor = Math.max(0.7, Math.min(1.0, damageFactor));
+    this.recomputePlayerMaxHp();
+    if (this.phase === 'setup') {
+      this.playerHp = this.playerMaxHp;
+    } else if (this.playerAlive) {
+      this.playerHp = Math.min(this.playerHp, this.playerMaxHp);
+    }
+  }
+
+  private recomputePlayerMaxHp(): void {
+    this.playerMaxHp =
+      MATCH_CONFIG.playerMaxHp +
+      Math.max(0, Math.round(this.playerHeadgear.bonusHp)) +
+      this.playerArmorBonusHp;
+  }
+
+  public getPlayerArmorDamageFactor(): number {
+    return this.playerArmorDamageFactor;
   }
 
   public getSetup(): MatchSetupOptions {
@@ -273,7 +297,8 @@ export class MatchManager {
     let finalDamage: number;
     let headshotDeflected = false;
     if (headshot) {
-      let scaled = amount * this.playerHeadgear.headshotDamageMultiplier;
+      let scaled =
+        amount * this.playerHeadgear.headshotDamageMultiplier * this.playerArmorDamageFactor;
       if (this.playerHeadshotBlocksRemaining > 0) {
         this.playerHeadshotBlocksRemaining -= 1;
         scaled *= this.playerHeadgear.headshotBlockFactor;
@@ -281,7 +306,7 @@ export class MatchManager {
       }
       finalDamage = Math.max(1, Math.round(scaled));
     } else {
-      finalDamage = amount;
+      finalDamage = Math.max(1, Math.round(amount * this.playerArmorDamageFactor));
     }
 
     this.playerHp = Math.max(0, this.playerHp - finalDamage);

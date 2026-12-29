@@ -19,12 +19,14 @@ function setupPlayingMatch(headgearId: 'none' | 'helmet' | 'red_beret'): MatchMa
 }
 
 describe('Headgear catalog, rank gating, and combat mitigation', () => {
-  it('defines the 3 headgear specs and gates Red Beret at rank 31 (Mayor I+)', () => {
-    expect(HEADGEAR_LIST).toHaveLength(3);
+  it('defines the 5 headgear specs including class berets and gates Red Beret at rank 31 (or assault_3)', () => {
+    expect(HEADGEAR_LIST).toHaveLength(5);
     expect(RED_BERET_UNLOCK_RANK).toBe(31);
     expect(HEADGEAR_BY_ID.none.unlockRank).toBe(0);
     expect(HEADGEAR_BY_ID.helmet.unlockRank).toBe(0);
     expect(HEADGEAR_BY_ID.red_beret.unlockRank).toBe(31);
+    expect(HEADGEAR_BY_ID.blue_beret.unlockRank).toBe(26);
+    expect(HEADGEAR_BY_ID.yellow_beret.unlockRank).toBe(26);
 
     expect(isHeadgearUnlocked('none', 0)).toBe(true);
     expect(isHeadgearUnlocked('helmet', 0)).toBe(true);
@@ -32,6 +34,9 @@ describe('Headgear catalog, rank gating, and combat mitigation', () => {
     expect(isHeadgearUnlocked('red_beret', 30)).toBe(false);
     expect(isHeadgearUnlocked('red_beret', 31)).toBe(true);
     expect(isHeadgearUnlocked('red_beret', 33)).toBe(true);
+    expect(isHeadgearUnlocked('red_beret', 17, ['assault_3'])).toBe(true);
+    expect(isHeadgearUnlocked('blue_beret', 17, ['recon_3'])).toBe(true);
+    expect(isHeadgearUnlocked('yellow_beret', 26)).toBe(true);
   });
 
   it('resolves equipped headgear safely across locked, valid, and invalid IDs', () => {

@@ -93,6 +93,7 @@ export const AZ = {
   hubTabs: {
     room: 'Otaq',
     armory: 'Silahxana',
+    titles: 'Titullar',
     ranks: 'Rütbələr',
     settings: 'Ayarlar',
   },
@@ -220,6 +221,10 @@ export const AZ = {
       name: 'LEYLƏK',
       type: 'Ağır snayper',
     },
+    awm: {
+      name: 'AWM',
+      type: 'Ordu yaşılı snayper',
+    },
     caxmaq: {
       name: 'ÇAXMAQ',
       type: 'Taktiki tapança',
@@ -245,9 +250,9 @@ export const AZ = {
     scopeZoom: 'ZOOM',
     meleeReady: 'HAZIR',
     hitZones: {
-      head: 'Baş (×2.5)',
+      head: 'Baş (×4.0)',
       body: 'Gövdə (×1)',
-      leg: 'Ayaq (×0.8)',
+      leg: 'Ayaq (×0.72)',
     },
     pierced: 'Dəlib keçdi',
     targetDown: 'Vuruldu!',

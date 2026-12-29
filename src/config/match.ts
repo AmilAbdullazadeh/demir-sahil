@@ -64,6 +64,7 @@ export function clampMatchSetup(input: Partial<MatchSetupOptions>): MatchSetupOp
   const primaryWeapon: PrimaryWeaponId =
     input.primaryWeapon === 'qargi' ||
     input.primaryWeapon === 'burulgan' ||
+    input.primaryWeapon === 'awm' ||
     input.primaryWeapon === 'leylek'
       ? input.primaryWeapon
       : DEFAULT_MATCH_SETUP.primaryWeapon;

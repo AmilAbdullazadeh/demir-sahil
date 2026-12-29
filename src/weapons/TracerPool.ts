@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VFX_POOL_CONFIG } from '../config/effects';
 import { PALETTE, SURFACE_COLORS, type SurfaceType } from '../config/palette';
 import { ObjectPool, type PoolItem } from '../core/ObjectPool';
@@ -276,6 +277,8 @@ export class TracerPool {
   private readonly smokeTex = createSmokePuffTexture();
   private readonly bulletHoleTex = createBulletHoleTexture();
   private readonly dustRingGeo = new THREE.RingGeometry(0.14, 0.28, 16);
+  private readonly shellMeshes: THREE.Mesh[] = [];
+  private readonly ownedGeometries: THREE.BufferGeometry[] = [];
   private readonly ownedMaterials: THREE.Material[] = [];
   private readonly vfxEngine: CombatVfxEngine;
 
@@ -387,6 +390,7 @@ export class TracerPool {
         const mesh = new THREE.Mesh(this.shellGeo, this.shellMat);
         mesh.visible = false;
         this.group.add(mesh);
+        this.shellMeshes.push(mesh);
         return {
           active: false,
           mesh,
@@ -401,6 +405,32 @@ export class TracerPool {
         item.mesh.visible = false;
       },
     );
+
+    // Upgrade shell casings asynchronously to real 3D PBR brass meshes from shell_casing.glb
+    if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
+      const loader = new GLTFLoader();
+      loader.load(
+        './models/shell_casing.glb',
+        (gltf) => {
+          const s545 = gltf.scene.getObjectByName('Shell_545');
+          if (s545 instanceof THREE.Mesh && s545.geometry) {
+            const g545 = s545.geometry;
+            const m545 = s545.material instanceof THREE.Material ? s545.material : this.shellMat;
+            this.ownedGeometries.push(g545);
+            if (m545 !== this.shellMat) this.ownedMaterials.push(m545);
+            for (const mesh of this.shellMeshes) {
+              mesh.geometry = g545;
+              mesh.material = m545;
+              mesh.scale.setScalar(1.0);
+            }
+          }
+        },
+        undefined,
+        () => {
+          // Keep procedural cylinder fallback silently if GLB unavailable
+        },
+      );
+    }
 
     this.smokes = new ObjectPool<SmokeItem>(
       VFX_POOL_CONFIG.smoke,
@@ -849,6 +879,10 @@ export class TracerPool {
     this.smokeTex?.dispose();
     this.bulletHoleTex?.dispose();
     this.dustRingGeo.dispose();
+    for (const geo of this.ownedGeometries) {
+      geo.dispose();
+    }
+    this.ownedGeometries.length = 0;
     for (const material of this.ownedMaterials) {
       material.dispose();
     }

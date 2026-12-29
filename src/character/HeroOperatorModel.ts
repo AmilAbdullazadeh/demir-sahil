@@ -40,6 +40,7 @@ interface GlbWeaponMountSpec {
 const GLB_WEAPON_MOUNTS: Record<WeaponId | 'burulgan_dual', GlbWeaponMountSpec> = {
   qargi: { pos: [-0.11, 1.23, 0.35], rot: [0.06, Math.PI + 0.14, -0.04], scale: 0.92 },
   leylek: { pos: [-0.11, 1.25, 0.36], rot: [0.06, Math.PI + 0.14, -0.04], scale: 0.78 },
+  awm: { pos: [-0.11, 1.25, 0.36], rot: [0.06, Math.PI + 0.14, -0.04], scale: 0.84 },
   burulgan: { pos: [-0.11, 1.23, 0.35], rot: [0.05, Math.PI + 0.12, -0.03], scale: 0.94 },
   burulgan_dual: {
     pos: [-0.23, 1.22, 0.39],
@@ -148,6 +149,24 @@ const POSE_PRESETS: Record<WeaponId | 'burulgan_dual', PosePreset> = {
     primaryGrip: [0.014, -0.102, 0.106],
     primaryOffset: [0, 0.025, 0],
     primaryScale: 0.78,
+  },
+  awm: {
+    hipsRot: [0, -0.22, 0.02],
+    hipsPosYOffset: 0,
+    spineRot: [0.02, 0.12, -0.02],
+    headRot: [-0.02, 0.1, 0.01],
+    rightShoulderRot: [-0.36, 0.2, -0.06],
+    rightElbowRot: [-1.04, 0.1, 0.0],
+    leftShoulderRot: [-1.05, -0.6, 0.15],
+    leftElbowRot: [-0.35, 0.5, 0.0],
+    rightHipRot: [-0.06, -0.08, -0.05],
+    rightKneeRot: [0.07, 0, 0],
+    leftHipRot: [0.06, 0.08, 0.05],
+    leftKneeRot: [0.03, 0, 0],
+    primaryWorldRot: [0.22, Math.PI + 0.88, -0.08],
+    primaryGrip: [0.014, -0.102, 0.106],
+    primaryOffset: [0, 0.025, 0],
+    primaryScale: 0.84,
   },
   // Compact single SMG ready hold across upper torso
   burulgan: {
@@ -2493,6 +2512,7 @@ export class HeroOperatorModel {
         rig = createQargiModel(this.fallbackWeaponTex);
         break;
       case 'leylek':
+      case 'awm':
         rig = createLeylekModel(this.fallbackWeaponTex);
         break;
       case 'burulgan':

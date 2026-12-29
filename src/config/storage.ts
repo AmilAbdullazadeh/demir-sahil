@@ -1,12 +1,13 @@
 import { isCharacterId, type CharacterId } from './characters';
 import { isGrenadeVariantId, type GrenadeVariantId } from './grenades';
 import { getHeadgearById, isHeadgearId, type HeadgearId } from './headgear';
+import type { AmmoTypeId, ArmorTierId } from './progression';
 import { DEFAULT_STARTING_XP } from './ranks';
 
 export const SETTINGS_STORAGE_KEY = 'demir_sahil_settings';
 export const PROFILE_STORAGE_KEY = 'demir_sahil_profile';
 export const STORAGE_VERSION = 1;
-export const PROFILE_STORAGE_VERSION = 3;
+export const PROFILE_STORAGE_VERSION = 4;
 const PROFILE_IDB_NAME = 'demir_sahil_db';
 const PROFILE_IDB_STORE = 'kv';
 const PROFILE_IDB_KEY = 'profile';
@@ -70,6 +71,18 @@ export interface PlayerProfile {
   squadTag?: string;
   savedAt?: number;
   careerEpoch?: number;
+  points?: number;
+  ribbons?: number;
+  medals?: number;
+  masterMedals?: number;
+  unlockedTitles?: string[];
+  equippedTitles?: string[];
+  activeMissionCardId?: string;
+  missionTaskCounts?: Record<string, number>;
+  completedCardsCount?: number;
+  selectedArmorId?: ArmorTierId;
+  selectedAmmoId?: AmmoTypeId;
+  quickChangeEnabled?: boolean;
 }
 
 interface StoredEnvelope<T> {
@@ -140,6 +153,18 @@ export const DEFAULT_PROFILE: Readonly<PlayerProfile> = {
   squadTag: 'SAHİL',
   savedAt: 0,
   careerEpoch: 1,
+  points: 500,
+  ribbons: 0,
+  medals: 0,
+  masterMedals: 0,
+  unlockedTitles: [],
+  equippedTitles: [],
+  activeMissionCardId: 'card_assault',
+  missionTaskCounts: {},
+  completedCardsCount: 0,
+  selectedArmorId: 'standard',
+  selectedAmmoId: 'fmj',
+  quickChangeEnabled: false,
 };
 
 export function computeChannelGain(master: number, channel: number): number {
@@ -265,6 +290,35 @@ export function sanitizeProfile(raw: Partial<PlayerProfile> | null | undefined):
     squadTag: cleanSquadTag,
     savedAt: nonNegInt(raw?.savedAt, 0),
     careerEpoch: Math.max(1, nonNegInt(raw?.careerEpoch, 1)),
+    points: nonNegInt(raw?.points, DEFAULT_PROFILE.points ?? 500),
+    ribbons: nonNegInt(raw?.ribbons, 0),
+    medals: nonNegInt(raw?.medals, 0),
+    masterMedals: nonNegInt(raw?.masterMedals, 0),
+    unlockedTitles: Array.isArray(raw?.unlockedTitles)
+      ? raw.unlockedTitles.filter((x): x is string => typeof x === 'string')
+      : [],
+    equippedTitles: Array.isArray(raw?.equippedTitles)
+      ? raw.equippedTitles.filter((x): x is string => typeof x === 'string')
+      : [],
+    activeMissionCardId:
+      typeof raw?.activeMissionCardId === 'string' && raw.activeMissionCardId.length > 0
+        ? raw.activeMissionCardId
+        : 'card_assault',
+    missionTaskCounts:
+      raw?.missionTaskCounts && typeof raw.missionTaskCounts === 'object'
+        ? Object.fromEntries(
+            Object.entries(raw.missionTaskCounts).filter(
+              ([k, v]) => typeof k === 'string' && typeof v === 'number' && Number.isFinite(v) && v >= 0,
+            ),
+          )
+        : {},
+    completedCardsCount: nonNegInt(raw?.completedCardsCount, 0),
+    selectedArmorId:
+      raw?.selectedArmorId === 'reinforced_120' || raw?.selectedArmorId === 'heavy_vest_132'
+        ? raw.selectedArmorId
+        : 'standard',
+    selectedAmmoId: raw?.selectedAmmoId === 'hollow_point' ? 'hollow_point' : 'fmj',
+    quickChangeEnabled: Boolean(raw?.quickChangeEnabled),
   };
 }
 
@@ -416,7 +470,7 @@ export function loadProfile(): PlayerProfile {
     if (!parsed || typeof parsed.data !== 'object') {
       return { ...DEFAULT_PROFILE };
     }
-    if (parsed.version === PROFILE_STORAGE_VERSION) {
+    if (parsed.version === PROFILE_STORAGE_VERSION || parsed.version === 3) {
       return sanitizeProfile(parsed.data);
     }
     if (parsed.version === 1 || parsed.version === 2) {
@@ -521,6 +575,18 @@ export function resetCareerProfile(current: PlayerProfile): PlayerProfile {
     squadTag: current.squadTag ?? 'SAHİL',
     careerEpoch: (current.careerEpoch ?? 1) + 1,
     savedAt: Date.now(),
+    points: 500,
+    ribbons: 0,
+    medals: 0,
+    masterMedals: 0,
+    unlockedTitles: [],
+    equippedTitles: [],
+    activeMissionCardId: 'card_assault',
+    missionTaskCounts: {},
+    completedCardsCount: 0,
+    selectedArmorId: 'standard',
+    selectedAmmoId: 'fmj',
+    quickChangeEnabled: false,
   };
   saveProfile(next);
   return next;

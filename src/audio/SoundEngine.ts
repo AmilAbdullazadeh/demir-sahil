@@ -193,7 +193,7 @@ export class SoundEngine {
     }
 
     const isPlayerShot = worldPos === null;
-    const isSniper = weaponId === 'leylek';
+    const isSniper = weaponId === 'leylek' || weaponId === 'awm';
     const isSmg = weaponId === 'burulgan';
     const isPistol = weaponId === 'caxmaq';
     const baseGain = isPlayerShot
@@ -386,7 +386,7 @@ export class SoundEngine {
       }
       return;
     }
-    if (weaponId === 'leylek') {
+    if (weaponId === 'leylek' || weaponId === 'awm') {
       if (isEmpty) {
         // Real bolt-action empty reload: bolt open -> mag out -> heavy mag seat -> bolt close & lock
         this.scheduleClick(t + 0.18, 1180, 0.22, 0.052);
@@ -436,8 +436,8 @@ export class SoundEngine {
     if (this.noiseBuffer) {
       this.scheduleNoiseBurst(bus, 'bandpass', 980, 420, 1.1, t, 0.085, 0.065, 0.012);
     }
-    this.scheduleClick(t + 0.06, weaponId === 'leylek' ? 980 : 1580, 0.17, 0.042);
-    this.scheduleClick(t + 0.14, weaponId === 'leylek' ? 1240 : 1960, 0.15, 0.034);
+    this.scheduleClick(t + 0.06, weaponId === 'leylek' || weaponId === 'awm' ? 980 : 1580, 0.17, 0.042);
+    this.scheduleClick(t + 0.14, weaponId === 'leylek' || weaponId === 'awm' ? 1240 : 1960, 0.15, 0.034);
   }
 
   public playPlayerWound(heavy: boolean): void {

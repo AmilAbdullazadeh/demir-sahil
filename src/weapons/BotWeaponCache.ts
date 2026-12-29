@@ -10,6 +10,7 @@ const templateCache = new Map<WeaponId, Promise<THREE.Group | null>>();
 const BOT_WEAPON_SCALES: Record<WeaponId, number> = {
   qargi: 0.88,
   leylek: 0.82,
+  awm: 0.88,
   burulgan: 0.9,
   caxmaq: 1.05,
   qarmaq: 0.95,

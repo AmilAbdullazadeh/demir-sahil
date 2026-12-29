@@ -10,7 +10,7 @@ const originNormal = { x: -1, y: 0, z: 0 };
 const fallback = { x: 100, y: 1.5, z: 0 };
 
 describe('Ballistics resolution', () => {
-  it('applies head x2.5, body x1.0, and leg x0.8 damage multipliers for QARGI', () => {
+  it('applies Point Blank head x4.0, body x1.0, and leg x0.72 damage multipliers for QARGI', () => {
     const headHit = resolveBulletHits(
       [{ kind: 'target', distance: 10, point: { x: 10, y: 1.6, z: 0 }, normal: originNormal, targetId: 't1', zone: 'head' }],
       WEAPONS.qargi,
@@ -27,9 +27,9 @@ describe('Ballistics resolution', () => {
       fallback,
     );
 
-    expect(headHit.targetHits[0].damage).toBe(65); // 26 * 2.5
+    expect(headHit.targetHits[0].damage).toBe(104); // 26 * 4.0
     expect(bodyHit.targetHits[0].damage).toBe(26); // 26 * 1.0
-    expect(legHit.targetHits[0].damage).toBe(20.8); // 26 * 0.8
+    expect(legHit.targetHits[0].damage).toBe(18.7); // 26 * 0.72 rounded to 0.1
   });
 
   it('stops QARGI on a thin penetrable wall and on the first target', () => {
