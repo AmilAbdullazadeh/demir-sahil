@@ -51,6 +51,8 @@ export class PlayerController {
   private strafeTiltRad = 0;
   private landDipOffset = 0;
   private landDipTarget = 0;
+  private jumpTakeoffOffset = 0;
+  private justLandedImpactSpeed = 0;
 
   constructor(
     private readonly physics: PhysicsWorld,
@@ -97,6 +99,32 @@ export class PlayerController {
       -0.075,
       0.075,
     );
+  }
+
+  public addCameraRollKick(rollDeg: number, reduceShake: boolean): void {
+    const scale = reduceShake ? 0.3 : 1.0;
+    this.hitFlinchRollRad = THREE.MathUtils.clamp(
+      this.hitFlinchRollRad + THREE.MathUtils.degToRad(rollDeg) * scale,
+      -0.09,
+      0.09,
+    );
+  }
+
+  public applyMeleeLunge(forwardDir: THREE.Vector3, impulseSpeed: number): void {
+    if (!this.grounded || impulseSpeed <= 0) return;
+    const hx = forwardDir.x;
+    const hz = forwardDir.z;
+    const len = Math.hypot(hx, hz);
+    if (len < 1e-5) return;
+    this.velocity.x += (hx / len) * impulseSpeed;
+    this.velocity.z += (hz / len) * impulseSpeed;
+    const maxCap = PLAYER_CONFIG.walkSpeed * 1.45;
+    const cur = Math.hypot(this.velocity.x, this.velocity.z);
+    if (cur > maxCap) {
+      const s = maxCap / cur;
+      this.velocity.x *= s;
+      this.velocity.z *= s;
+    }
   }
 
   public fixedUpdate(dt: number, input: MovementInput): void {
@@ -171,6 +199,7 @@ export class PlayerController {
       this.grounded = false;
       this.coyoteTimer = 0;
       this.jumpBufferTimer = 0;
+      this.jumpTakeoffOffset = -0.04;
     }
 
     // Apply gravity
@@ -185,8 +214,12 @@ export class PlayerController {
     this.grounded = result.grounded;
 
     if (!wasGrounded && result.grounded && prevVelY < -0.6) {
-      const impactDip = Math.min(PLAYER_CONFIG.landDipMax, Math.abs(prevVelY) * 0.011);
+      const impactSpeed = Math.abs(prevVelY);
+      const impactDip = Math.min(PLAYER_CONFIG.landDipMax, impactSpeed * 0.011);
       this.landDipTarget = Math.max(this.landDipTarget, impactDip);
+      if (impactSpeed > 1.8) {
+        this.justLandedImpactSpeed = Math.max(this.justLandedImpactSpeed, impactSpeed);
+      }
     }
 
     if (result.grounded && this.velocity.y < 0) {
@@ -195,12 +228,14 @@ export class PlayerController {
       this.velocity.y = 0;
     }
 
-    // Smooth landing-impact dip spring (fast dip, smooth recovery)
+    // Smooth landing-impact dip & jump takeoff spring
     const dipAttack = 1 - Math.exp(-26 * dt);
     this.landDipOffset = THREE.MathUtils.lerp(this.landDipOffset, this.landDipTarget, dipAttack);
     this.landDipTarget *= Math.exp(-11 * dt);
     if (this.landDipTarget < 1e-4) this.landDipTarget = 0;
     if (Math.abs(this.landDipOffset) < 1e-4 && this.landDipTarget === 0) this.landDipOffset = 0;
+    this.jumpTakeoffOffset *= Math.exp(-18 * dt);
+    if (Math.abs(this.jumpTakeoffOffset) < 1e-4) this.jumpTakeoffOffset = 0;
 
     // Smooth lateral strafe-roll tilt
     const lateralSpeed = this.velocity.x * this.rightVec.x + this.velocity.z * this.rightVec.z;
@@ -210,11 +245,17 @@ export class PlayerController {
     this.strafeTiltRad = THREE.MathUtils.lerp(this.strafeTiltRad, targetTilt, tiltLerp);
     if (Math.abs(this.strafeTiltRad) < 1e-5 && Math.abs(targetTilt) < 1e-5) this.strafeTiltRad = 0;
 
-    // Walk bob feedback
+    // Walk bob feedback (cadence scales smoothly with weapon speed, e.g. faster with QARMAQ)
     const currentHorizSpeed = Math.hypot(this.velocity.x, this.velocity.z);
     if (this.grounded && currentHorizSpeed > 0.4 && !input.isSniperScoped) {
       const speedNorm = Math.min(1, currentHorizSpeed / PLAYER_CONFIG.walkSpeed);
-      this.walkBobPhase += dt * PLAYER_CONFIG.walkBobSpeed * (this.silentWalking ? 0.65 : 1);
+      const cadenceMult = THREE.MathUtils.clamp(
+        currentHorizSpeed / PLAYER_CONFIG.walkSpeed,
+        0.65,
+        1.32,
+      );
+      this.walkBobPhase +=
+        dt * PLAYER_CONFIG.walkBobSpeed * (this.silentWalking ? 0.65 : cadenceMult);
       this.walkBobOffsetY = Math.sin(this.walkBobPhase * 2) * PLAYER_CONFIG.walkBobAmountY * speedNorm;
       this.walkBobOffsetX = Math.cos(this.walkBobPhase) * PLAYER_CONFIG.walkBobAmountX * speedNorm;
     } else {
@@ -249,7 +290,8 @@ export class PlayerController {
       this.feetPosition.y +
         this.currentEyeHeight +
         this.walkBobOffsetY * bobScale -
-        this.landDipOffset * shakeScale,
+        this.landDipOffset * shakeScale +
+        this.jumpTakeoffOffset * shakeScale,
       this.feetPosition.z + rightZ * this.walkBobOffsetX * bobScale,
     );
     camera.rotation.order = 'YXZ';
@@ -302,6 +344,12 @@ export class PlayerController {
     return this.landDipOffset;
   }
 
+  public consumeJustLandedImpact(): number {
+    const val = this.justLandedImpactSpeed;
+    this.justLandedImpactSpeed = 0;
+    return val;
+  }
+
   public respawn(
     feetPos: readonly [number, number, number],
     lookAt: readonly [number, number, number],
@@ -321,6 +369,8 @@ export class PlayerController {
     this.strafeTiltRad = 0;
     this.landDipOffset = 0;
     this.landDipTarget = 0;
+    this.jumpTakeoffOffset = 0;
+    this.justLandedImpactSpeed = 0;
     this.yaw = Math.atan2(-(lookAt[0] - feetPos[0]), -(lookAt[2] - feetPos[2]));
     this.pitch = 0;
   }

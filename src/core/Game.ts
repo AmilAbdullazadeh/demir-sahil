@@ -190,6 +190,13 @@ export class Game {
   private heartbeatTimer = 0;
   private finalKillSlowmoRemaining = 0;
   private killFovPulse = 0;
+  private shotFovKick = 0;
+  private sprintFovBoost = 0;
+  private playerDeathActive = false;
+  private playerDeathAnimTime = 0;
+  private playerDeathRollSign = 1;
+  private playerDeathStartEyeY = 1.6;
+  private readonly playerDeathAttackerPos = new THREE.Vector3();
   private lastHitBotId: string | null = null;
   private lastHitBotTimer = 0;
   private whizCooldownTimer = 0;
@@ -715,6 +722,7 @@ export class Game {
               this.hud.triggerDamageFlash(0.75);
             }
             if (res.died) {
+              this.triggerPlayerDeathCamera(attacker.root.position);
               const death = this.killTracker.recordPlayerDeath(attacker.id);
               this.hud.triggerStarShatter(death.shatteredCount);
               this.viewmodel?.triggerKillStarShatter();
@@ -784,6 +792,7 @@ export class Game {
               this.sound.playHitTick(false, res.died);
             }
             if (res.died) {
+              this.triggerPlayerDeathCamera(ev.attackerPos);
               const death = this.killTracker.recordPlayerDeath(ev.attackerId);
               this.hud.triggerStarShatter(death.shatteredCount);
               this.viewmodel?.triggerKillStarShatter();
@@ -1058,6 +1067,10 @@ export class Game {
 
     const alphaSpawn = DUZ_ZAVODU_MAP.spawns[0];
     this.player.respawn(alphaSpawn.points[2], alphaSpawn.lookAt);
+    this.playerDeathActive = false;
+    this.playerDeathAnimTime = 0;
+    this.shotFovKick = 0;
+    this.sprintFovBoost = 0;
     this.weapons.resetForRespawn(setup.primaryWeapon);
     this.viewmodel?.setBurulganDual(false);
     this.hud.setBurulganDual(false);
@@ -1214,7 +1227,7 @@ export class Game {
       if (killed) {
         entry.bot.alive = false;
         entry.respawn = 2.2;
-        entry.bot.triggerDeath(zone === 'head');
+        entry.bot.triggerDeath(zone === 'head', false, attackerPos);
       }
       return {
         applied: true,
@@ -1798,6 +1811,38 @@ export class Game {
         );
 
         const pAliveForCam = this.poliqonActive ? true : this.match.getPlayerState().alive;
+        if (!pAliveForCam && !this.poliqonActive && this.match.getPhase() === 'playing') {
+          this.playerDeathAnimTime += frameDt;
+          const feet = this.player.getFeetPosition();
+          const t = Math.min(1, this.playerDeathAnimTime / 0.85);
+          const fallEase = t * t * (3 - 2 * t);
+          const bounce =
+            t > 0.55 ? Math.sin(((t - 0.55) / 0.45) * Math.PI) * 0.09 : 0;
+          const shakeScale = this.settings.reduceShake ? 0.35 : 1.0;
+          this.worldCamera.position.set(
+            feet.x,
+            feet.y + THREE.MathUtils.lerp(this.playerDeathStartEyeY, 0.24, fallEase) + bounce,
+            feet.z,
+          );
+          this.worldCamera.rotation.order = 'YXZ';
+          this.worldCamera.rotation.z = this.playerDeathRollSign * 0.52 * fallEase * shakeScale;
+          this.worldCamera.rotation.x = THREE.MathUtils.lerp(
+            this.player.getPitch(),
+            0.24,
+            fallEase,
+          );
+          if (this.playerDeathActive) {
+            const dx = this.playerDeathAttackerPos.x - feet.x;
+            const dz = this.playerDeathAttackerPos.z - feet.z;
+            if (Math.hypot(dx, dz) > 0.1) {
+              const targetYaw = Math.atan2(-dx, -dz);
+              let dYaw = targetYaw - this.player.getYaw();
+              while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+              while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+              this.worldCamera.rotation.y = this.player.getYaw() + dYaw * fallEase * 0.55;
+            }
+          }
+        }
         if (this.cameraMode !== 'first' && pAliveForCam && this.playerAvatar) {
           const feet = this.player.getFeetPosition();
           const yaw = this.player.getYaw();
@@ -1883,7 +1928,28 @@ export class Game {
       const zoom = this.weapons.getActiveZoom();
       this.killFovPulse *= Math.exp(-14 * frameDt);
       if (this.killFovPulse < 0.01) this.killFovPulse = 0;
-      const targetFov = this.settings.fov / zoom + this.killFovPulse;
+      this.shotFovKick *= Math.exp(-26 * frameDt);
+      if (this.shotFovKick < 0.01) this.shotFovKick = 0;
+
+      const sprinting =
+        this.player.isGrounded() &&
+        !this.player.isCrouching() &&
+        !this.player.isSilentWalking() &&
+        !this.weapons.isAds() &&
+        this.player.getHorizontalSpeed() > 4.8;
+      const sprintBoostTarget = sprinting
+        ? (this.weapons.getActiveId() === 'qarmaq' ? 5.2 : 3.4) *
+          (this.settings.reduceShake ? 0.35 : 1.0)
+        : 0;
+      this.sprintFovBoost = THREE.MathUtils.lerp(
+        this.sprintFovBoost,
+        sprintBoostTarget,
+        1 - Math.exp(-9 * frameDt),
+      );
+      if (this.sprintFovBoost < 0.01 && sprintBoostTarget === 0) this.sprintFovBoost = 0;
+
+      const targetFov =
+        this.settings.fov / zoom + this.killFovPulse + this.shotFovKick + this.sprintFovBoost;
       const fovLerp = 1 - Math.exp(-18 * frameDt);
       this.currentFov = THREE.MathUtils.lerp(this.currentFov, targetFov, fovLerp);
       if (Math.abs(this.worldCamera.fov - this.currentFov) > 0.02) {
@@ -2002,6 +2068,18 @@ export class Game {
   private updateFootstepsAndHeartbeat(dt: number, hp: number): void {
     if (!this.player) return;
 
+    const landedImpact = this.player.consumeJustLandedImpact();
+    if (landedImpact > 0) {
+      const feet = this.player.getFeetPosition();
+      const surface = getSurfaceUnderPosition(feet.x, feet.y, feet.z);
+      const gain = Math.min(1.35, 0.65 + landedImpact * 0.08);
+      this.sound.playFootstep(surface, null, gain);
+      if (this.tracerPool && getRealismStageFlags(this.basamak).particles) {
+        this.tmpPoint.set(feet.x, feet.y + 0.04, feet.z);
+        this.tracerPool.spawnSurfaceImpact(this.tmpPoint, this.tmpUp, surface, false);
+      }
+    }
+
     const speed = this.player.getHorizontalSpeed();
     if (this.player.isGrounded() && speed > 0.85) {
       this.stepDistAccum += speed * dt;
@@ -2043,6 +2121,18 @@ export class Game {
     }
   }
 
+  private triggerPlayerDeathCamera(attackerPos?: THREE.Vector3): void {
+    this.playerDeathActive = true;
+    this.playerDeathAnimTime = 0;
+    this.playerDeathRollSign = Math.random() < 0.5 ? -1 : 1;
+    this.playerDeathStartEyeY = this.player?.isCrouching() ? 1.0 : 1.6;
+    if (attackerPos) {
+      this.playerDeathAttackerPos.copy(attackerPos);
+    } else if (this.player) {
+      this.playerDeathAttackerPos.copy(this.player.getFeetPosition());
+    }
+  }
+
   private respawnPlayerSafely(): void {
     if (!this.player || !this.botManager) return;
     const actors: SpawnActorSnapshot[] = this.botManager.getBots().map((b) => ({
@@ -2053,6 +2143,10 @@ export class Game {
     }));
     const sel = selectSafeSpawnPoint('alpha', DUZ_ZAVODU_MAP, actors);
     this.player.respawn(sel.position, sel.lookAt);
+    this.playerDeathActive = false;
+    this.playerDeathAnimTime = 0;
+    this.shotFovKick = 0;
+    this.sprintFovBoost = 0;
     this.match.respawnPlayer();
     this.weapons.resetForRespawn(this.match.getSetup().primaryWeapon);
     this.viewmodel?.setBurulganDual(false);
@@ -2196,22 +2290,98 @@ export class Game {
     if (!this.player || !this.botManager || !this.tracerPool) return;
     const cfg = WEAPONS.qarmaq;
     const isHeavy = Boolean(shot.isHeavyMelee);
+    const variant = shot.meleeVariant ?? 'light_left';
     this.computePlayerAimRay(this.tmpAimOrigin, this.tmpAimDir);
     this.tmpForward.copy(this.tmpAimDir);
 
-    this.raycaster.set(this.tmpAimOrigin, this.tmpForward);
-    this.raycaster.near = 0.05;
-    this.raycaster.far = isHeavy ? (cfg.heavyRange ?? cfg.range) : cfg.range;
+    // Directional camera slash impulse & grounded forward lunge
+    if (isHeavy) {
+      this.player.addCameraKick(-1.35, -0.45, this.settings.reduceShake);
+      this.player.addCameraRollKick(3.6, this.settings.reduceShake);
+      this.player.applyMeleeLunge(this.tmpForward, 2.7);
+    } else if (variant === 'light_right') {
+      this.player.addCameraKick(-0.35, 0.75, this.settings.reduceShake);
+      this.player.addCameraRollKick(-2.2, this.settings.reduceShake);
+      this.player.applyMeleeLunge(this.tmpForward, 1.5);
+    } else {
+      this.player.addCameraKick(-0.35, -0.75, this.settings.reduceShake);
+      this.player.addCameraRollKick(2.2, this.settings.reduceShake);
+      this.player.applyMeleeLunge(this.tmpForward, 1.5);
+    }
 
-    const hits = this.raycaster.intersectObjects(this.getActiveHitMeshes(), false);
-    if (hits.length === 0) return;
+    const maxRange = isHeavy ? (cfg.heavyRange ?? cfg.range) : cfg.range;
+    const yawOffsets = [0, -0.0785, 0.0785]; // 0°, -4.5°, +4.5° horizontal cone sweep
+    const wallMeshes = this.mapResult?.wallRaycastMeshes ?? [];
+    const hitMeshes = this.getActiveHitMeshes();
 
-    const first = hits[0];
-    const data = first.object.userData as { targetId: string; zone: 'head' | 'body' | 'leg' };
-    const bot = this.getTargetBotById(data.targetId);
-    if (!bot || !bot.alive || bot.team === 'alpha') return;
+    let bestHit: THREE.Intersection | null = null;
+    let bestBot: ReturnType<Game['getTargetBotById']> | null = null;
+    let bestZone: 'head' | 'body' | 'leg' = 'body';
+    let centerWallHit: THREE.Intersection | null = null;
 
-    const victimFwd = bot.getForward(this.tmpVec);
+    for (let rIdx = 0; rIdx < yawOffsets.length; rIdx++) {
+      const ang = yawOffsets[rIdx];
+      const cosA = Math.cos(ang);
+      const sinA = Math.sin(ang);
+      this.tmpRayDir
+        .set(
+          this.tmpForward.x * cosA - this.tmpForward.z * sinA,
+          this.tmpForward.y,
+          this.tmpForward.x * sinA + this.tmpForward.z * cosA,
+        )
+        .normalize();
+
+      this.raycaster.set(this.tmpAimOrigin, this.tmpRayDir);
+      this.raycaster.near = 0.05;
+      this.raycaster.far = maxRange;
+
+      let wallDist = Infinity;
+      if (wallMeshes.length > 0) {
+        const wHits = this.raycaster.intersectObjects(wallMeshes, false);
+        if (wHits.length > 0) {
+          wallDist = wHits[0].distance;
+          if (rIdx === 0) centerWallHit = wHits[0];
+        }
+      }
+
+      const hits = this.raycaster.intersectObjects(hitMeshes, false);
+      for (const h of hits) {
+        if (h.distance > wallDist) break; // Never slash through walls
+        const data = h.object.userData as { targetId: string; zone: 'head' | 'body' | 'leg' };
+        const cand = this.getTargetBotById(data.targetId);
+        if (!cand || !cand.alive || cand.team === 'alpha') continue;
+        if (!bestHit || h.distance < bestHit.distance) {
+          bestHit = h;
+          bestBot = cand;
+          bestZone = data.zone;
+        }
+        break;
+      }
+    }
+
+    if (!bestHit || !bestBot) {
+      // Wall/crate spark & tactile impact tick when blade hits world geometry
+      if (centerWallHit) {
+        if (centerWallHit.face) {
+          this.tmpNormal
+            .copy(centerWallHit.face.normal)
+            .transformDirection(centerWallHit.object.matrixWorld);
+        } else {
+          this.tmpNormal.set(0, 1, 0);
+        }
+        const surface =
+          (centerWallHit.object.userData as WallColliderUserData | undefined)?.surface ?? 'metal';
+        this.tracerPool.spawnSurfaceImpact(centerWallHit.point, this.tmpNormal, surface, true);
+        if (surface === 'metal') {
+          this.sound.playHelmetDeflect();
+        } else {
+          this.sound.playHitTick(false, false);
+        }
+      }
+      return;
+    }
+
+    const victimFwd = bestBot.getForward(this.tmpVec);
     this.tmpAttackDir.set(this.tmpForward.x, 0, this.tmpForward.z).normalize();
     const isBackstab = this.tmpAttackDir.dot(victimFwd) > (cfg.backstabDotThreshold ?? 0.35);
     const baseDamage = isHeavy ? (cfg.heavyDamage ?? cfg.damage) : cfg.damage;
@@ -2221,22 +2391,28 @@ export class Game {
     const damage = isBackstab ? backstabDamage : baseDamage;
 
     const res = this.applyDamageToTarget(
-      bot.id,
+      bestBot.id,
       damage,
-      isBackstab ? 'head' : data.zone,
+      isBackstab ? 'head' : bestZone,
       this.player.getFeetPosition(),
     );
     if (!res.applied) return;
 
+    if (bestHit.face) {
+      this.tmpNormal.copy(bestHit.face.normal).transformDirection(bestHit.object.matrixWorld);
+    } else {
+      this.tmpNormal.copy(this.tmpForward).negate();
+    }
     this.sound.playHitTick(isBackstab, res.killed);
-    this.tracerPool.spawnSurfaceImpact(first.point, this.tmpUp, 'metal', false);
+    this.tracerPool.spawnSurfaceImpact(bestHit.point, this.tmpUp, 'metal', false);
+    this.tracerPool.spawnBodyImpactBurst(bestHit.point, this.tmpNormal, isBackstab);
     this.hud.triggerHitMarker(res.killed ? 'kill' : isBackstab ? 'head' : 'body');
     this.hud.showHitToast(null, damage, isBackstab ? AZ.match.backstab : null, res.killed);
     this.lastHitSummary = `${AZ.weapons.qarmaq.name} -${damage}${isBackstab ? ' ★' : ''}`;
 
     if (res.killed) {
-      bot.triggerDeath(isBackstab || data.zone === 'head', isHeavy);
-      this.handlePlayerKill(bot.id, res.botName, res.botTeam, 'qarmaq', false);
+      bestBot.triggerDeath(isBackstab || bestZone === 'head', isHeavy, this.player.getFeetPosition());
+      this.handlePlayerKill(bestBot.id, res.botName, res.botTeam, 'qarmaq', false);
     }
   }
 
@@ -2251,6 +2427,22 @@ export class Game {
     const isSmg = shot.weaponId === 'burulgan';
     this.viewmodel.triggerFire(shot.weaponId, shot.dualHand);
     this.sound.playWeaponFire(shot.weaponId, null);
+    const shakeScale = this.settings.reduceShake ? 0.3 : 1.0;
+    this.shotFovKick = Math.min(
+      3.4,
+      this.shotFovKick + (isSniper ? 2.6 : shot.weaponId === 'caxmaq' ? 1.1 : 0.6) * shakeScale,
+    );
+    if (isSniper) {
+      this.player.addCameraRollKick(
+        (Math.random() < 0.5 ? -1 : 1) * 1.1,
+        this.settings.reduceShake,
+      );
+    } else if (shot.weaponId === 'caxmaq') {
+      this.player.addCameraRollKick(
+        (Math.random() < 0.5 ? -1 : 1) * 0.45,
+        this.settings.reduceShake,
+      );
+    }
     if (shot.weaponId === 'qargi' && (this.weapons.isAds() || this.debugReflexPreview)) {
       this.hud.triggerAdsMuzzleGlow(this.viewmodel.getActiveMuzzleTintHex());
     }
@@ -2526,6 +2718,7 @@ export class Game {
             this.hud.triggerDamageFlash(Math.min(1, selfDmgApplied / 36));
           }
           if (res.died) {
+            this.triggerPlayerDeathCamera(position);
             const death = this.killTracker.recordPlayerDeath(ownerId);
             this.hud.triggerStarShatter(death.shatteredCount);
             this.viewmodel?.triggerKillStarShatter();

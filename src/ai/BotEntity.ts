@@ -1514,12 +1514,12 @@ function hashId(id: string): number {
  * cycle, breathing idle, weapon recoil, and dramatic multi-stage death collapse.
  */
 const BOT_WEAPON_MUZZLE_OFFSETS: Record<WeaponId, readonly [number, number, number]> = {
-  qargi: [0, 0.04, 0.48],
-  leylek: [0, 0.04, 0.94],
-  burulgan: [0, 0.03, 0.42],
-  caxmaq: [0, 0.03, 0.24],
-  qarmaq: [0, 0.02, 0.3],
-  qumbara: [0, 0.02, 0.14],
+  qargi: [0, 0.04, 0.54],
+  leylek: [0, 0.05, 0.86],
+  burulgan: [0, 0.03, 0.44],
+  caxmaq: [0, 0.03, 0.25],
+  qarmaq: [0, 0, 0],
+  qumbara: [0, 0, 0],
 };
 
 export class BotEntity {
@@ -1542,6 +1542,9 @@ export class BotEntity {
   private readonly glbWeaponCache = new Map<WeaponId, THREE.Group>();
   private glbWeaponLoadToken = 0;
   private glbInstance: ClonedCharacterInstance | null = null;
+  private glbHeadgearCap: THREE.Mesh | null = null;
+  private glbHeadgearBasePos = new THREE.Vector3();
+  private glbHeadgearBaseRot = new THREE.Euler();
   private readonly proceduralVisualMeshes: THREE.Mesh[] = [];
   private readonly proceduralWeaponMeshes: THREE.Object3D[] = [];
   private disposed = false;
@@ -1631,7 +1634,18 @@ export class BotEntity {
   private deathHeadshot = false;
   private deathMeleeKnockback = false;
   private deathFallDir = 1;
+  private deathKnockX = 0;
+  private deathKnockZ = -1;
   private deathInitialized = false;
+  private readonly droppedWeaponVel = new THREE.Vector3();
+  private readonly droppedWeaponSpin = new THREE.Vector3();
+  private droppedWeaponBounced = false;
+  private droppedWeaponGrounded = false;
+  private headgearPopped = false;
+  private readonly headgearPopPos = new THREE.Vector3();
+  private readonly headgearPopVel = new THREE.Vector3();
+  private readonly headgearPopRot = new THREE.Vector3();
+  private justLanded = false;
   private prevYaw = 0;
   private turnBank = 0;
   private hitFlinchTimer = 0;
@@ -1998,6 +2012,7 @@ export class BotEntity {
     // Include key body hitbox parts (same contract as BotManager / Game raycaster)
     this.hitMeshes = [this.leftLeg, this.rightLeg, this.torsoMesh, this.headMesh];
 
+    this.syncGlbMuzzleOffset();
     // Upgrade visual mesh to cached articulated GLB operator + real 3D GLB weapon
     if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
       this.attachCharacterGlb(team === 'alpha' ? 0x4de3ce : 0xff5538, team === 'alpha' ? 0.3 : 0.48);
@@ -2033,8 +2048,7 @@ export class BotEntity {
       this.magAmmo = 0;
     }
     this.reloadTimer = 0;
-    const off = BOT_WEAPON_MUZZLE_OFFSETS[id];
-    this.muzzlePoint.position.set(off[0], off[1], off[2]);
+    this.syncGlbMuzzleOffset();
     if (this.glintMesh && id !== 'leylek') {
       this.glintMesh.visible = false;
     }
@@ -2044,6 +2058,17 @@ export class BotEntity {
     if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
       this.ensureGlbWeaponLoaded(id);
     }
+  }
+
+  private syncGlbMuzzleOffset(): void {
+    const off = BOT_WEAPON_MUZZLE_OFFSETS[this.weaponId];
+    this.muzzlePoint.position.set(off[0], off[1], off[2]);
+  }
+
+  public consumeJustLanded(): boolean {
+    if (!this.justLanded) return false;
+    this.justLanded = false;
+    return true;
   }
 
   private ensureGlbWeaponLoaded(id: WeaponId): void {
@@ -2083,6 +2108,9 @@ export class BotEntity {
         }
         this.glbInstance = instance;
         this.glbVisualGroup.add(instance.root);
+        // Reparent muzzlePoint onto the real 3D GLB weapon anchor so muzzle flashes fire from the barrel
+        this.glbWeaponAnchor.add(this.muzzlePoint);
+        this.syncGlbMuzzleOffset();
 
         // Hide native beret if operator equips helmet so headgear never doubles up
         if (instance.nativeBeret) {
@@ -2107,6 +2135,9 @@ export class BotEntity {
           }
           cap.castShadow = true;
           instance.rig.headAnchor.add(cap);
+          this.glbHeadgearCap = cap;
+          this.glbHeadgearBasePos.copy(cap.position);
+          this.glbHeadgearBaseRot.copy(cap.rotation);
         }
 
         // Hide decorative procedural body meshes ONLY; keep hitMeshes visible=true for Three.js Raycaster
@@ -2163,12 +2194,73 @@ export class BotEntity {
     this.contactAoMesh.visible = this.alive && this.aoEnabled;
   }
 
-  public triggerDeath(headshot: boolean, meleeKnockback = false): void {
+  public triggerDeath(
+    headshot: boolean,
+    meleeKnockback = false,
+    impactFromPos?: THREE.Vector3,
+  ): void {
     this.deathInitialized = true;
     this.deathProgress = 0;
     this.deathHeadshot = headshot;
     this.deathMeleeKnockback = meleeKnockback;
-    this.deathFallDir = Math.random() < 0.5 ? 1 : -1;
+
+    if (impactFromPos) {
+      const wx = this.root.position.x - impactFromPos.x;
+      const wz = this.root.position.z - impactFromPos.z;
+      const len = Math.hypot(wx, wz);
+      if (len > 1e-4) {
+        const nx = wx / len;
+        const nz = wz / len;
+        // Transform world knockback vector into bot local space (+Z = forward, +X = left)
+        const cosY = Math.cos(this.yaw);
+        const sinY = Math.sin(this.yaw);
+        this.deathKnockX = nx * cosY - nz * sinY;
+        this.deathKnockZ = nx * sinY + nz * cosY;
+        this.deathFallDir = this.deathKnockX >= 0 ? 1 : -1;
+      } else {
+        this.deathKnockX = 0;
+        this.deathKnockZ = -1;
+        this.deathFallDir = Math.random() < 0.5 ? 1 : -1;
+      }
+    } else {
+      this.deathKnockX = 0;
+      this.deathKnockZ = -1;
+      this.deathFallDir = Math.random() < 0.5 ? 1 : -1;
+    }
+
+    // Ballistic weapon drop launch
+    this.droppedWeaponVel.set(
+      this.deathKnockX * 0.9 + (Math.random() - 0.5) * 1.1,
+      1.85 + Math.random() * 0.75,
+      this.deathKnockZ * 0.8 + 0.65,
+    );
+    this.droppedWeaponSpin.set(
+      2.6 + Math.random() * 2.2,
+      (Math.random() - 0.5) * 3.8,
+      (Math.random() < 0.5 ? -1 : 1) * (2.2 + Math.random() * 1.8),
+    );
+    this.droppedWeaponBounced = false;
+    this.droppedWeaponGrounded = false;
+
+    // Pop tactical headgear cap cleanly off on fatal headshot
+    if (headshot && this.glbHeadgearCap) {
+      this.headgearPopped = true;
+      this.headgearPopPos.set(0, 1.66, 0);
+      this.headgearPopVel.set(
+        this.deathKnockX * 1.35 + (Math.random() - 0.5) * 0.6,
+        2.6 + Math.random() * 0.8,
+        this.deathKnockZ * 1.35 + (Math.random() - 0.5) * 0.6,
+      );
+      this.headgearPopRot.set(4.5, 2.2 * this.deathFallDir, 3.8 * this.deathFallDir);
+      if (this.glbHeadgearCap.parent !== this.bodyPivot) {
+        this.bodyPivot.add(this.glbHeadgearCap);
+      }
+      this.glbHeadgearCap.visible = true;
+      this.glbHeadgearCap.position.copy(this.headgearPopPos);
+    } else {
+      this.headgearPopped = false;
+    }
+
     this.contactAoMesh.visible = false;
     if (headshot) {
       this.visorMesh.visible = false;
@@ -2193,6 +2285,25 @@ export class BotEntity {
     this.deathInitialized = false;
     this.deathHeadshot = false;
     this.deathMeleeKnockback = false;
+    this.deathKnockX = 0;
+    this.deathKnockZ = -1;
+    this.droppedWeaponVel.set(0, 0, 0);
+    this.droppedWeaponSpin.set(0, 0, 0);
+    this.droppedWeaponBounced = false;
+    this.droppedWeaponGrounded = false;
+    this.headgearPopped = false;
+    if (this.glbHeadgearCap && this.glbInstance?.rig?.headAnchor) {
+      if (this.glbHeadgearCap.parent !== this.glbInstance.rig.headAnchor) {
+        this.glbInstance.rig.headAnchor.add(this.glbHeadgearCap);
+      }
+      this.glbHeadgearCap.position.copy(this.glbHeadgearBasePos);
+      this.glbHeadgearCap.rotation.copy(this.glbHeadgearBaseRot);
+      this.glbHeadgearCap.visible =
+        this.headgearId === 'red_beret' ? !this.glbInstance.nativeBeret : this.headgearId !== 'none';
+    }
+    this.glbVisualGroup.position.set(0, 0, 0);
+    this.glbVisualGroup.rotation.set(0, 0, 0);
+    this.justLanded = false;
     this.hitFlashTimer = 0;
     this.prevHitFlashTimer = 0;
     this.hitFlinchTimer = 0;
@@ -2261,6 +2372,7 @@ export class BotEntity {
         this.jumpY = 0;
         this.jumpVel = 0;
         this.landSquash = 1.0;
+        this.justLanded = true;
       }
     }
     if (this.landSquash > 0) {
@@ -2311,6 +2423,8 @@ export class BotEntity {
 
     if (this.muzzleFlashTimer > this.prevMuzzleFlashTimer + 0.001) {
       this.muzzleFlash.rotation.z = Math.random() * Math.PI * 2;
+      const baseScale = this.weaponId === 'leylek' ? 1.45 : this.weaponId === 'caxmaq' ? 0.85 : 0.98;
+      this.muzzleFlash.scale.setScalar(baseScale * (0.85 + Math.random() * 0.35));
     }
     if (this.muzzleFlashTimer > 0) {
       this.muzzleFlashTimer = Math.max(0, this.muzzleFlashTimer - dt);
@@ -2375,14 +2489,71 @@ export class BotEntity {
           alive: false,
           deathProgress: this.deathProgress,
           deathHeadshot: this.deathHeadshot,
+          deathMeleeKnockback: this.deathMeleeKnockback,
           deathFallDir: this.deathFallDir,
         });
-        this.glbWeaponAnchor.position.set(-0.22, 0.22, 0.14);
-        this.glbWeaponAnchor.rotation.set(0.3, 0.4, 0.8);
+        const kbDist = easeOut * (this.deathMeleeKnockback ? 0.72 : this.deathHeadshot ? 0.32 : 0.22);
+        const arcLift = this.deathMeleeKnockback ? Math.sin(Math.min(1, p * 1.35) * Math.PI) * 0.14 : 0;
+        this.glbVisualGroup.position.set(
+          this.deathKnockX * kbDist,
+          arcLift,
+          this.deathKnockZ * kbDist,
+        );
+        this.glbVisualGroup.rotation.set(0, this.deathMeleeKnockback ? easeOut * 0.38 * this.deathFallDir : 0, 0);
+        this.glbVisualGroup.scale.set(1, 1, 1);
+
+        // Ballistic weapon drop onto the floor
+        if (!this.droppedWeaponGrounded) {
+          this.droppedWeaponVel.y -= 18.0 * dt;
+          this.glbWeaponAnchor.position.addScaledVector(this.droppedWeaponVel, dt);
+          this.glbWeaponAnchor.rotation.x += this.droppedWeaponSpin.x * dt;
+          this.glbWeaponAnchor.rotation.y += this.droppedWeaponSpin.y * dt;
+          this.glbWeaponAnchor.rotation.z += this.droppedWeaponSpin.z * dt;
+          if (this.glbWeaponAnchor.position.y <= 0.06) {
+            this.glbWeaponAnchor.position.y = 0.06;
+            if (!this.droppedWeaponBounced && Math.abs(this.droppedWeaponVel.y) > 1.2) {
+              this.droppedWeaponBounced = true;
+              this.droppedWeaponVel.y = Math.abs(this.droppedWeaponVel.y) * 0.32;
+              this.droppedWeaponVel.x *= 0.45;
+              this.droppedWeaponVel.z *= 0.45;
+              this.droppedWeaponSpin.multiplyScalar(0.4);
+            } else {
+              this.droppedWeaponGrounded = true;
+              this.droppedWeaponVel.set(0, 0, 0);
+              this.droppedWeaponSpin.set(0, 0, 0);
+              this.glbWeaponAnchor.rotation.x = Math.PI * 0.48;
+            }
+          }
+        }
+      } else {
+        this.glbVisualGroup.position.set(0, 0, 0);
+        this.glbVisualGroup.rotation.set(0, 0, 0);
+        this.glbVisualGroup.scale.set(1, 1, 1);
       }
-      this.glbVisualGroup.position.set(0, 0, 0);
-      this.glbVisualGroup.rotation.set(0, 0, 0);
-      this.glbVisualGroup.scale.set(1, 1, 1);
+
+      // Popped tactical headgear ballistic arc on headshot
+      if (this.headgearPopped && this.glbHeadgearCap) {
+        if (this.headgearPopPos.y > 0.06 || this.headgearPopVel.y > 0) {
+          this.headgearPopVel.y -= 18.0 * dt;
+          this.headgearPopPos.addScaledVector(this.headgearPopVel, dt);
+          this.glbHeadgearCap.rotation.x += this.headgearPopRot.x * dt;
+          this.glbHeadgearCap.rotation.y += this.headgearPopRot.y * dt;
+          this.glbHeadgearCap.rotation.z += this.headgearPopRot.z * dt;
+          if (this.headgearPopPos.y <= 0.06) {
+            this.headgearPopPos.y = 0.06;
+            if (Math.abs(this.headgearPopVel.y) > 1.1) {
+              this.headgearPopVel.y = Math.abs(this.headgearPopVel.y) * 0.28;
+              this.headgearPopVel.x *= 0.45;
+              this.headgearPopVel.z *= 0.45;
+              this.headgearPopRot.multiplyScalar(0.35);
+            } else {
+              this.headgearPopVel.set(0, 0, 0);
+              this.headgearPopRot.set(0, 0, 0);
+            }
+          }
+          this.glbHeadgearCap.position.copy(this.headgearPopPos);
+        }
+      }
       return;
     }
 

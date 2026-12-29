@@ -299,7 +299,7 @@ export class BotManager {
 
     const killed = bot.hp <= 0;
     if (killed) {
-      this.killBot(bot, zone === 'head');
+      this.killBot(bot, zone === 'head', false, attackerPos);
     }
 
     return {
@@ -593,6 +593,9 @@ export class BotManager {
       }
 
       bot.updateVisuals(dt, movedSpeed);
+      if (bot.consumeJustLanded()) {
+        this.tracerPool.spawnSurfaceImpact(bot.root.position, new THREE.Vector3(0, 1, 0), 'salt', false);
+      }
     }
   }
 
@@ -602,12 +605,17 @@ export class BotManager {
     this.assets.dispose();
   }
 
-  private killBot(bot: BotEntity, headshot: boolean): void {
+  private killBot(
+    bot: BotEntity,
+    headshot: boolean,
+    meleeKnockback = false,
+    impactFromPos?: THREE.Vector3,
+  ): void {
     bot.alive = false;
     bot.hp = 0;
     bot.respawnTimer = MATCH_CONFIG.respawnDelaySeconds;
     bot.spawnProtectionTimer = 0;
-    bot.triggerDeath(headshot);
+    bot.triggerDeath(headshot, meleeKnockback, impactFromPos);
     this.callbacks.onBotRespawnState(bot.id, false);
   }
 
@@ -757,6 +765,7 @@ export class BotManager {
       bot.weaponId === 'leylek',
       cfg.tracerDuration,
     );
+    this.tracerPool.spawnMuzzleSmoke(this.tmpMuzzle, this.tmpShotVec, bot.weaponId === 'leylek');
 
     if (!hit) return;
 
@@ -783,6 +792,13 @@ export class BotManager {
         bot.root.position,
         bot.team,
       );
+      if (res.applied) {
+        this.tracerPool.spawnBodyImpactBurst(
+          target.eyePos,
+          this.tmpShotVec.clone().negate(),
+          isHeadshot,
+        );
+      }
       if (res.killed) {
         if (isHeadshot) {
           this.tracerPool.spawnVisorShatter(res.headWorldPos);

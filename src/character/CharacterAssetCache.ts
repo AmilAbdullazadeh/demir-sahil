@@ -42,6 +42,7 @@ export interface OperatorPoseParams {
   alive?: boolean;
   deathProgress?: number;
   deathHeadshot?: boolean;
+  deathMeleeKnockback?: boolean;
   deathFallDir?: number;
   turnBank?: number;
   hitFlinch?: number;
@@ -631,24 +632,54 @@ export function applyOperatorCombatPose(rig: OperatorRigBones, p: OperatorPosePa
   const alive = p.alive !== false;
   if (!alive) {
     const dp = Math.max(0, Math.min(1, p.deathProgress ?? 1));
-    const ease = 1 - Math.pow(1 - dp, 3);
-    const buckle = Math.sin(Math.min(1, dp * 1.4) * Math.PI);
     const fallDir = p.deathFallDir ?? 1;
+    const isMeleeKb = Boolean(p.deathMeleeKnockback);
+    const isHs = Boolean(p.deathHeadshot);
 
-    rig.hips.position.y = THREE.MathUtils.lerp(rig.baseHipsY, 0.14, ease);
-    rig.hips.rotation.set(-ease * (Math.PI * 0.48), 0, ease * 0.16 * fallDir);
-    rig.spine.rotation.set(0, 0, 0);
-    rig.head.rotation.set(ease * (p.deathHeadshot ? -0.52 : -0.2), ease * 0.3 * fallDir, 0);
+    // 3-stage articulated collapse: stagger/buckle (0..0.30) -> gravity fall (0.30..0.78) -> damped ground settle (0.78..1.0)
+    const stage1 = Math.min(1, dp / 0.3);
+    const stage2 = dp <= 0.3 ? 0 : Math.min(1, (dp - 0.3) / 0.48);
+    const fallCurve = stage2 * stage2 * (3 - 2 * stage2);
+    const settle = dp > 0.78 ? Math.sin(((dp - 0.78) / 0.22) * Math.PI) * 0.045 : 0;
+    const buckle = Math.sin(stage1 * Math.PI * 0.85);
+    const headSnapTarget = isHs ? -0.68 : isMeleeKb ? -0.52 : -0.25;
 
-    rig.lThigh.rotation.set(-buckle * 0.5, 0, -ease * 0.15);
-    rig.rThigh.rotation.set(-buckle * 0.35, 0, ease * 0.15);
-    rig.lShin.rotation.set(buckle * 0.9 + ease * 0.2, 0, 0);
-    rig.rShin.rotation.set(buckle * 0.65 + ease * 0.16, 0, 0);
+    const hipsDropY =
+      dp < 0.3
+        ? THREE.MathUtils.lerp(rig.baseHipsY, rig.baseHipsY * 0.76, stage1)
+        : THREE.MathUtils.lerp(rig.baseHipsY * 0.76, 0.15, fallCurve) + settle;
+    rig.hips.position.y = hipsDropY;
+    rig.hips.rotation.set(
+      -fallCurve * (Math.PI * 0.49) - stage1 * 0.14 + settle * 1.4,
+      isMeleeKb ? fallCurve * 0.42 * fallDir : 0,
+      fallCurve * (isMeleeKb ? 0.26 : 0.16) * fallDir,
+    );
+    rig.spine.rotation.set(
+      stage1 * (isMeleeKb ? -0.24 : -0.12) * (1 - fallCurve),
+      isMeleeKb ? Math.sin(stage1 * Math.PI) * 0.36 * fallDir : 0,
+      0,
+    );
+    rig.head.rotation.set(
+      THREE.MathUtils.lerp(stage1 * headSnapTarget * 0.7, headSnapTarget, fallCurve) - settle * 2.2,
+      (stage1 * 0.18 + fallCurve * 0.24) * fallDir,
+      0,
+    );
 
-    rig.lUpperArm.rotation.set(-0.25 * (1 - ease), 0, -ease * 0.35);
-    rig.lForearm.rotation.set(-0.2 * ease, 0, 0);
-    rig.rUpperArm.rotation.set(-0.3 * (1 - ease), 0, ease * 0.35);
-    rig.rForearm.rotation.set(-0.18 * ease, 0, 0);
+    const legSplay = isMeleeKb ? 0.24 : 0.15;
+    rig.lThigh.rotation.set(-buckle * 0.56 + fallCurve * 0.08, 0, -fallCurve * legSplay);
+    rig.rThigh.rotation.set(-buckle * 0.42 + fallCurve * 0.12, 0, fallCurve * legSplay);
+    rig.lShin.rotation.set(buckle * 0.96 + fallCurve * 0.18, 0, 0);
+    rig.rShin.rotation.set(buckle * 0.72 + fallCurve * 0.14, 0, 0);
+
+    rig.lUpperArm.rotation.order = 'YXZ';
+    rig.rUpperArm.rotation.order = 'YXZ';
+    rig.lForearm.rotation.order = 'YXZ';
+    rig.rForearm.rotation.order = 'YXZ';
+    const armSpread = isMeleeKb ? 0.62 : 0.42;
+    rig.lUpperArm.rotation.set(-0.35 * (1 - fallCurve) - settle * 2.0, -0.15 * fallCurve, -0.25 - fallCurve * armSpread);
+    rig.lForearm.rotation.set(-0.28 * (1 - fallCurve) - 0.16 * fallCurve, 0, 0);
+    rig.rUpperArm.rotation.set(-0.4 * (1 - fallCurve) - settle * 2.0, 0.15 * fallCurve, 0.25 + fallCurve * armSpread);
+    rig.rForearm.rotation.set(-0.24 * (1 - fallCurve) - 0.14 * fallCurve, 0, 0);
     return;
   }
 
@@ -675,12 +706,12 @@ export function applyOperatorCombatPose(rig: OperatorRigBones, p: OperatorPosePa
   } else if (speedNorm > 0.06) {
     const s = Math.sin(p.walkPhase);
     const c = Math.cos(p.walkPhase);
-    const stride = (0.42 + speedNorm * 0.18 + sprint * 0.14) * (1 - crouch * 0.38);
-    const kneeMax = (0.72 * speedNorm + sprint * 0.24) * (1 - crouch * 0.25);
-    const hipBounce = Math.abs(c) * (0.045 * speedNorm + sprint * 0.025) * (1 - crouch * 0.6);
+    const stride = (0.42 + speedNorm * 0.18 + sprint * 0.18) * (1 - crouch * 0.38);
+    const kneeMax = (0.72 * speedNorm + sprint * 0.34) * (1 - crouch * 0.25);
+    const hipBounce = Math.abs(c) * (0.045 * speedNorm + sprint * 0.032) * (1 - crouch * 0.6);
 
     rig.hips.position.y = rig.baseHipsY - crouch * 0.32 - landSquash * 0.14 + hipBounce;
-    rig.hips.rotation.set(0, s * 0.06 * speedNorm, s * 0.02 * speedNorm);
+    rig.hips.rotation.set(0, s * (0.06 + sprint * 0.04) * speedNorm, s * 0.025 * speedNorm);
 
     rig.lThigh.rotation.set(-crouch * 0.92 + s * stride - landSquash * 0.25, 0, 0);
     rig.rThigh.rotation.set(-crouch * 0.92 - s * stride - landSquash * 0.25, 0, 0);
@@ -698,10 +729,15 @@ export function applyOperatorCombatPose(rig: OperatorRigBones, p: OperatorPosePa
   // 2. Spine & head
   const flinch = p.hitFlinch ?? 0;
   const flinchSide = p.hitFlinchSide ?? 1;
-  const leanFwd = 0.06 * speedNorm + sprint * 0.12 + crouch * 0.22 - kick * 0.14 - flinch * 0.22;
-  const twist = speedNorm > 0.06 ? -Math.sin(p.walkPhase) * 0.1 * speedNorm : 0;
+  const meleeTwist = p.weaponId === 'qarmaq' && meleeP > 0 ? Math.sin(meleeP * Math.PI) * 0.42 : 0;
+  const leanFwd = 0.06 * speedNorm + sprint * 0.15 + crouch * 0.22 - kick * 0.14 - flinch * 0.22;
+  const twist = speedNorm > 0.06 ? -Math.sin(p.walkPhase) * (0.1 + sprint * 0.06) * speedNorm : 0;
   const bank = p.turnBank ?? 0;
-  rig.spine.rotation.set(leanFwd, twist + (p.showcasePose ? 0.08 : 0.06), bank + flinch * 0.1 * flinchSide);
+  rig.spine.rotation.set(
+    leanFwd + (p.weaponId === 'qarmaq' && meleeP > 0 ? Math.sin(meleeP * Math.PI) * 0.14 : 0),
+    twist + meleeTwist + (p.showcasePose ? 0.08 : 0.06),
+    bank + flinch * 0.1 * flinchSide,
+  );
   rig.head.rotation.set(
     -leanFwd * 0.55 - breathe * 0.015 - flinch * 0.25,
     speedNorm > 0.06 ? Math.sin(p.walkPhase) * 0.05 * speedNorm : Math.sin(p.idlePhase * 0.55) * 0.07,
@@ -766,13 +802,23 @@ export function applyOperatorCombatPose(rig: OperatorRigBones, p: OperatorPosePa
     lUx = -0.98; lUy = -0.68; lUz = -0.64; lFx = -0.45; lFy = -0.42; lFz = -0.12;
   }
 
-  // Sprint lowers weapon slightly across chest while arms pump slightly
+  // Sprint lowers weapon slightly across chest while arms pump athletically
   if (sprint && !p.isReloading) {
-    const pump = Math.sin(p.walkPhase) * 0.12;
-    rUx += 0.32 + pump;
-    lUx += 0.24 - pump * 0.5;
-    rUy += 0.3;
-    lUy -= 0.1;
+    const pump = Math.sin(p.walkPhase) * 0.24;
+    if (wid === 'qarmaq' && meleeP <= 0) {
+      // Athletic runner's counter-swinging knife sprint
+      rUx += 0.22 + pump * 1.15;
+      lUx += 0.18 - pump * 1.25;
+      rUy += 0.24;
+      lUy -= 0.14;
+      rFx -= 0.22;
+      lFx -= 0.28;
+    } else {
+      rUx += 0.32 + pump * 0.62;
+      lUx += 0.24 - pump * 0.35;
+      rUy += 0.3;
+      lUy -= 0.1;
+    }
   }
 
   // Reload choreography (left arm dips to magwell then racks charging handle)

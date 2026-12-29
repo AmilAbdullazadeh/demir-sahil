@@ -361,6 +361,7 @@ export class ViewmodelRig {
 
   private adsBlend = 0;
   private sprintBlend = 0;
+  private knifeSprintBlend = 0;
   private crouchBlend = 0;
   private recentFireTimer = 0;
   private slideKick = 0;
@@ -2020,6 +2021,21 @@ export class ViewmodelRig {
     );
     if (this.sprintBlend < 0.002 && !wantsSprint) this.sprintBlend = 0;
 
+    const wantsKnifeSprint =
+      grounded &&
+      weaponId === 'qarmaq' &&
+      moveSpeed > 4.6 &&
+      animState === 'idle' &&
+      !isCrouching &&
+      !isSilent;
+    const knifeSprintRate = wantsKnifeSprint ? 10.5 : 20;
+    this.knifeSprintBlend = THREE.MathUtils.lerp(
+      this.knifeSprintBlend,
+      wantsKnifeSprint ? 1 : 0,
+      1 - Math.exp(-knifeSprintRate * dt),
+    );
+    if (this.knifeSprintBlend < 0.002 && !wantsKnifeSprint) this.knifeSprintBlend = 0;
+
     this.crouchBlend = THREE.MathUtils.lerp(
       this.crouchBlend,
       isCrouching && !isAds ? 1 : 0,
@@ -2059,6 +2075,21 @@ export class ViewmodelRig {
         ry += sp * 0.38;
         rz -= sp * 0.28;
       }
+    }
+
+    // Athletic runner's carry when sprinting with QARMAQ kukri (left hand counter-pump runs after resetHandsToBase)
+    let knifeSprintPump = 0;
+    let knifeSprintPumpCos = 0;
+    if (this.knifeSprintBlend > 0.001) {
+      const sp = this.knifeSprintBlend;
+      knifeSprintPump = Math.sin(this.swayTime * 1.15);
+      knifeSprintPumpCos = Math.cos(this.swayTime * 1.15);
+      x += sp * (0.042 + knifeSprintPump * 0.022);
+      y += sp * (-0.044 + Math.abs(knifeSprintPumpCos) * 0.018);
+      z += sp * 0.02;
+      rx += sp * (-0.24 + knifeSprintPumpCos * 0.12);
+      ry += sp * -0.34;
+      rz += sp * (-0.38 + knifeSprintPump * 0.12);
     }
 
     // Crouch tactical inward cant, lateral strafe bank, and landing impact dip
@@ -2124,6 +2155,13 @@ export class ViewmodelRig {
     rig.boltGroup.rotation.z = 0;
     this.setLeftHandOpen(weaponId, false);
     this.resetHandsToBase(rig, weaponId);
+    if (this.knifeSprintBlend > 0.001 && weaponId === 'qarmaq' && rig.leftHandGroup) {
+      const sp = this.knifeSprintBlend;
+      rig.leftHandGroup.position.x = this.leftHandBasePos.qarmaq.x - sp * knifeSprintPump * 0.032;
+      rig.leftHandGroup.position.y =
+        this.leftHandBasePos.qarmaq.y - sp * (0.02 - knifeSprintPumpCos * 0.024);
+      rig.leftHandGroup.position.z = this.leftHandBasePos.qarmaq.z - sp * knifeSprintPump * 0.048;
+    }
 
     if (isDualBurulgan) {
       this.burulganDualLeft.magGroup.position.y = this.dualLeftMagBaseY;
@@ -2164,15 +2202,15 @@ export class ViewmodelRig {
         ry += tiltArc * 0.11;
         rz += (1 - ease) * 0.2 + tiltArc * 0.24;
       } else if (weaponId === 'qarmaq') {
-        // Swift upward-left Kukri draw flick snapping crisply into diagonal guard
+        // Crisp kukri wrist-flip spin draw snapping sharply into diagonal guard
         const ease = 1 - Math.pow(1 - clamped, 3);
         const flick = Math.sin(clamped * Math.PI);
-        x -= flick * 0.085;
-        y -= (1 - ease) * 0.26 - flick * 0.075;
+        x -= (1 - ease) * 0.09 + flick * 0.055;
+        y -= (1 - ease) * 0.28 - flick * 0.08;
         z -= flick * 0.04;
-        rx += flick * 0.34 - (1 - ease) * 0.4;
-        ry -= (1 - ease) * 0.55 + flick * 0.28;
-        rz += (1 - ease) * 0.62 + flick * 0.45;
+        rx -= flick * 0.45 + (1 - ease) * 0.34;
+        ry -= (1 - ease) * 0.58 + flick * 0.28;
+        rz += (1 - ease) * 0.95 + flick * 0.38;
       } else if (weaponId === 'qargi' || weaponId === 'burulgan') {
         // Snappier ease-out cubic draw raise for rifles and SMGs
         const fast = Math.min(1, clamped * 1.12);
@@ -2371,6 +2409,24 @@ export class ViewmodelRig {
         ly += curve * 0.04;
         lry += Math.sin(p * Math.PI * 2) * 0.48;
         lrz += curve * 0.32;
+      } else if (weaponId === 'qarmaq') {
+        // Signature kukri blade-roll & curved-edge inspection flourish
+        // Keep left hand tucked cleanly below viewport so its sleeve cuff never floats in frame
+        const roll = Math.sin(p * Math.PI * 2);
+        x -= curve * 0.075;
+        y += curve * 0.048;
+        z -= curve * 0.03;
+        rx += curve * 0.18 - roll * 0.12;
+        ry += roll * 0.78;
+        rz += curve * 0.52 + roll * 0.28;
+        if (rig.leftHandGroup) {
+          rig.leftHandGroup.position.set(
+            this.leftHandBasePos.qarmaq.x - curve * 0.14,
+            this.leftHandBasePos.qarmaq.y - curve * 0.28,
+            this.leftHandBasePos.qarmaq.z + curve * 0.1,
+          );
+          rig.leftHandGroup.rotation.x += curve * 0.35;
+        }
       } else {
         // Two-flank showcase inspect: left flank -> right flank flip -> subtle bolt press-check
         x -= curve * 0.1;
