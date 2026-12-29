@@ -5,7 +5,7 @@ import type { StarEffect, StarVariant } from '../config/killSystem';
 import type { WeaponSkinSpec } from '../config/ranks';
 import { WEAPON_ORDER, type WeaponId } from '../config/weapons';
 import { KillStar3D } from '../vfx/KillStar3D';
-import { WeaponAssetLoader } from './WeaponAssetLoader';
+import { WeaponAssetLoader, type LoadedFpsHands } from './WeaponAssetLoader';
 import {
   createBurulganModel,
   createCaxmaqModel,
@@ -166,15 +166,87 @@ const RECOIL_TUNING: Record<WeaponId, SpringTuning> = {
   qumbara: DEFAULT_SPRING,
 };
 
+export interface ViewmodelMotionContext {
+  isReloadEmpty?: boolean;
+  isSlideLocked?: boolean;
+  isCrouching?: boolean;
+  isSilent?: boolean;
+  strafeTiltRad?: number;
+  landDipOffset?: number;
+}
+
+interface HandCalib {
+  readonly rightPos?: readonly [number, number, number];
+  readonly rightRot?: readonly [number, number, number];
+  readonly rightScale?: number;
+  readonly leftPos?: readonly [number, number, number];
+  readonly leftRot?: readonly [number, number, number];
+  readonly leftScale?: number;
+}
+
+// Local offsets inside rightHandGroup / leftHandGroup for anatomical fps_hands.glb meshes
+// (origin at palm center, fingers along -Z, forearm extending +Z).
+const FPS_HAND_CALIBRATION: Record<WeaponId, HandCalib> = {
+  qargi: {
+    rightPos: [0.008, -0.018, 0.02],
+    rightRot: [0.42, -0.06, -0.08],
+    rightScale: 0.92,
+    leftPos: [-0.01, -0.022, 0.026],
+    leftRot: [0.18, 0.14, 1.38],
+    leftScale: 0.94,
+  },
+  leylek: {
+    rightPos: [0.008, -0.02, 0.024],
+    rightRot: [0.42, -0.06, -0.08],
+    rightScale: 0.94,
+    leftPos: [-0.012, -0.024, 0.028],
+    leftRot: [0.16, 0.12, 1.42],
+    leftScale: 0.96,
+  },
+  burulgan: {
+    rightPos: [0.008, -0.018, 0.018],
+    rightRot: [0.42, -0.04, -0.06],
+    rightScale: 0.9,
+    leftPos: [-0.01, -0.02, 0.022],
+    leftRot: [0.22, 0.12, 1.32],
+    leftScale: 0.92,
+  },
+  caxmaq: {
+    rightPos: [0.008, -0.014, 0.014],
+    rightRot: [0.46, -0.04, -0.06],
+    rightScale: 0.9,
+    // Modern two-handed thumbs-forward support cup wrapped under/around right grip
+    leftPos: [-0.014, -0.018, 0.028],
+    leftRot: [0.22, 0.18, 0.42],
+    leftScale: 0.92,
+  },
+  qarmaq: {
+    rightPos: [0.008, -0.014, 0.016],
+    rightRot: [0.48, -0.08, -0.14],
+    rightScale: 0.9,
+    leftPos: [-0.008, -0.01, 0.018],
+    leftRot: [0.08, 0.16, 0.48],
+    leftScale: 0.92,
+  },
+  qumbara: {
+    rightPos: [0.01, -0.018, 0.014],
+    rightRot: [0.44, -0.04, -0.18],
+    rightScale: 0.88,
+    leftPos: [-0.012, 0.006, 0.022],
+    leftRot: [0.12, 0.24, 0.56],
+    leftScale: 0.9,
+  },
+};
+
 const RELOAD_IK_OFFSETS: Partial<Record<WeaponId, ReloadIkOffset>> = {
   // Bullpup rear magwell & left-side forward charging handle (aligned to QARĞI A3 sockets)
   qargi: {
     magX: 0.016,
     magY: -0.024,
     magZ: 0.347,
-    boltX: -0.018,
-    boltY: 0.12,
-    boltZ: 0.08,
+    boltX: -0.028,
+    boltY: 0.128,
+    boltZ: 0.06,
   },
   // Extended forward-raked stick mag & left charging knob
   burulgan: {
@@ -193,6 +265,15 @@ const RELOAD_IK_OFFSETS: Partial<Record<WeaponId, ReloadIkOffset>> = {
     boltX: 0.015,
     boltY: 0.085,
     boltZ: 0.36,
+  },
+  // Glock-18 grip magwell & rear slide serrations
+  caxmaq: {
+    magX: -0.006,
+    magY: -0.022,
+    magZ: 0.018,
+    boltX: -0.012,
+    boltY: 0.088,
+    boltZ: 0.01,
   },
 };
 
@@ -258,11 +339,14 @@ export class ViewmodelRig {
   private readonly retiredProceduralRigs: WeaponModelRig[] = [];
   private readonly assetLoader: WeaponAssetLoader | null = null;
   private readonly magBaseY: Record<WeaponId, number>;
+  private readonly magBaseRotX: Record<WeaponId, number>;
   private readonly boltBaseZ: Record<WeaponId, number>;
   private readonly leftHandBasePos: Record<WeaponId, THREE.Vector3>;
   private readonly leftHandBaseRot: Record<WeaponId, THREE.Euler>;
   private readonly rightHandBasePos: Record<WeaponId, THREE.Vector3>;
   private readonly rightHandBaseRot: Record<WeaponId, THREE.Euler>;
+  private readonly leftGripMeshes: Partial<Record<WeaponId, THREE.Object3D>> = {};
+  private readonly leftOpenMeshes: Partial<Record<WeaponId, THREE.Object3D>> = {};
   private activeSkin: WeaponSkinSpec | null = null;
   private disposed = false;
 
@@ -276,6 +360,11 @@ export class ViewmodelRig {
   private showcaseNextMeleeVariant: MeleeVariant = 'light_left';
 
   private adsBlend = 0;
+  private sprintBlend = 0;
+  private crouchBlend = 0;
+  private recentFireTimer = 0;
+  private slideKick = 0;
+  private leftSlideKick = 0;
   private readonly recoilZ = new SpringAxis();
   private readonly recoilPitch = new SpringAxis();
   private readonly recoilYaw = new SpringAxis();
@@ -421,6 +510,14 @@ export class ViewmodelRig {
       burulgan: this.rigs.burulgan.magGroup.position.y,
       qumbara: this.rigs.qumbara.magGroup.position.y,
     };
+    this.magBaseRotX = {
+      qargi: 0.17,
+      leylek: 0,
+      caxmaq: 0,
+      qarmaq: 0,
+      burulgan: -0.19,
+      qumbara: 0,
+    };
     this.boltBaseZ = {
       qargi: this.rigs.qargi.boltGroup.position.z,
       leylek: this.rigs.leylek.boltGroup.position.z,
@@ -511,9 +608,75 @@ export class ViewmodelRig {
     }
   }
 
+  private installFpsHands(hands: LoadedFpsHands): void {
+    const clearChildren = (group: THREE.Group): void => {
+      for (const child of [...group.children]) {
+        group.remove(child);
+      }
+    };
+
+    for (const id of WEAPON_ORDER) {
+      const rig = this.rigs[id];
+      const calib = FPS_HAND_CALIBRATION[id];
+      if (rig.rightHandGroup) {
+        clearChildren(rig.rightHandGroup);
+        const rh = hands.rightHand.clone(true);
+        rh.position.set(...(calib.rightPos ?? [0, 0, 0]));
+        rh.rotation.set(...(calib.rightRot ?? [0, 0, 0]));
+        rh.scale.setScalar(calib.rightScale ?? 0.94);
+        rig.rightHandGroup.add(rh);
+      }
+      if (rig.leftHandGroup) {
+        clearChildren(rig.leftHandGroup);
+        const lhGrip = hands.leftHand.clone(true);
+        lhGrip.position.set(...(calib.leftPos ?? [0, 0, 0]));
+        lhGrip.rotation.set(...(calib.leftRot ?? [0, 0, 0]));
+        lhGrip.scale.setScalar(calib.leftScale ?? 0.94);
+        rig.leftHandGroup.add(lhGrip);
+        this.leftGripMeshes[id] = lhGrip;
+
+        const lhOpen = hands.leftHandOpen.clone(true);
+        lhOpen.position.set(...(calib.leftPos ?? [0, 0, 0]));
+        lhOpen.rotation.set(...(calib.leftRot ?? [0, 0, 0]));
+        lhOpen.scale.setScalar(calib.leftScale ?? 0.94);
+        lhOpen.visible = false;
+        rig.leftHandGroup.add(lhOpen);
+        this.leftOpenMeshes[id] = lhOpen;
+      }
+    }
+
+    // Give dual-wield left SMG a real LEFT hand on its pistol grip (never a second right hand!)
+    if (this.burulganDualLeft.rightHandGroup) {
+      clearChildren(this.burulganDualLeft.rightHandGroup);
+      const lhDual = hands.leftHand.clone(true);
+      lhDual.position.set(-0.008, -0.018, 0.018);
+      lhDual.rotation.set(0.42, 0.04, 0.06);
+      lhDual.scale.setScalar(0.9);
+      this.burulganDualLeft.rightHandGroup.add(lhDual);
+    }
+  }
+
+  private setLeftHandOpen(weaponId: WeaponId, open: boolean): void {
+    const grip = this.leftGripMeshes[weaponId];
+    const op = this.leftOpenMeshes[weaponId];
+    if (!grip || !op) return;
+    grip.visible = !open;
+    op.visible = open;
+  }
+
   private loadExternalWeapons(): void {
     const loader = this.assetLoader;
     if (!loader) return;
+
+    loader
+      .loadFpsHands()
+      .then((hands) => {
+        if (!hands || this.disposed) return;
+        this.installFpsHands(hands);
+      })
+      .catch(() => {
+        // Keep procedural fallback gloves if fps_hands.glb cannot be loaded.
+      });
 
     for (const id of WEAPON_ORDER) {
       loader
@@ -562,6 +725,7 @@ export class ViewmodelRig {
           this.retiredProceduralRigs.push(oldRig);
 
           this.magBaseY[id] = loaded.magGroup.position.y;
+          this.magBaseRotX[id] = loaded.magGroup.rotation.x;
           this.boltBaseZ[id] = loaded.boltGroup.position.z;
 
           this.rigs[id] = {
@@ -988,22 +1152,24 @@ export class ViewmodelRig {
     this.slashArcMesh.visible = this.slashArcMat.opacity > 0.01;
   }
 
-  private sampleLeylekBoltCycle(p: number): { rotZ: number; pullZ: number } {
-    if (p < 0.16 || p > 0.82) return { rotZ: 0, pullZ: 0 };
-    if (p < 0.3) {
-      // Lift bolt handle upward
-      return { rotZ: smoothstep01((p - 0.16) / 0.14) * 0.95, pullZ: 0 };
+  private sampleLeylekBoltCycle(p: number): { rotZ: number; pullZ: number; rollRad: number } {
+    // 4-stage bolt-action cycle learned from fps_animations_sniper_rifle (SRifle_Shot):
+    // lift handle (+45° / 0.78 rad) -> pull back (+0.10 m) -> push forward -> lock down
+    if (p < 0.2 || p > 0.86) return { rotZ: 0, pullZ: 0, rollRad: 0 };
+    if (p < 0.34) {
+      const t = smoothstep01((p - 0.2) / 0.14);
+      return { rotZ: t * 0.78, pullZ: 0, rollRad: -t * 0.03 };
     }
-    if (p < 0.5) {
-      // Rack bolt cleanly rearward
-      return { rotZ: 0.95, pullZ: smoothstep01((p - 0.3) / 0.2) * 0.12 };
+    if (p < 0.52) {
+      const t = smoothstep01((p - 0.34) / 0.18);
+      return { rotZ: 0.78, pullZ: t * 0.1, rollRad: -0.03 - t * 0.04 };
     }
     if (p < 0.68) {
-      // Drive bolt forward chambering fresh round
-      return { rotZ: 0.95, pullZ: (1 - smoothstep01((p - 0.5) / 0.18)) * 0.12 };
+      const t = 1 - smoothstep01((p - 0.52) / 0.16);
+      return { rotZ: 0.78, pullZ: t * 0.1, rollRad: -0.03 - t * 0.04 };
     }
-    // Snap bolt handle locked downward
-    return { rotZ: (1 - smoothstep01((p - 0.68) / 0.14)) * 0.95, pullZ: 0 };
+    const t = 1 - smoothstep01((p - 0.68) / 0.18);
+    return { rotZ: t * 0.78, pullZ: 0, rollRad: -t * 0.03 };
   }
 
   private applyKukriSlash(p: number, variant: MeleeVariant): {
@@ -1145,7 +1311,12 @@ export class ViewmodelRig {
     }
   }
 
-  private applyReloadHandIk(rig: WeaponModelRig, weaponId: WeaponId, p: number): void {
+  private applyReloadHandIk(
+    rig: WeaponModelRig,
+    weaponId: WeaponId,
+    p: number,
+    isEmpty: boolean,
+  ): void {
     const hand = rig.leftHandGroup;
     if (!hand) return;
 
@@ -1161,9 +1332,58 @@ export class ViewmodelRig {
     let drx = 0;
     let dry = 0;
     let drz = 0;
+    let openPalm = false;
 
+    if (weaponId === 'leylek' && isEmpty) {
+      // SRifle_Reload_Full: right hand holds bolt open (0..0.18), left swaps heavy box mag (0.18..0.72), right closes bolt (0.72..0.94)
+      if (p < 0.18) {
+        this.setLeftHandOpen(weaponId, false);
+        return;
+      }
+      if (p < 0.3) {
+        const w = smoothstep01((p - 0.18) / 0.12);
+        dx = ik.magX * w;
+        dy = ik.magY * w;
+        dz = ik.magZ * w;
+        drx = 0.22 * w;
+        dry = 0.24 * w;
+        drz = 0.18 * w;
+        openPalm = true;
+      } else if (p < 0.5) {
+        const t = smoothstep01((p - 0.3) / 0.2);
+        dx = ik.magX - t * 0.025;
+        dy = ik.magY + magDropY * 0.92;
+        dz = ik.magZ + t * 0.015;
+        drx = 0.22 + t * 0.18;
+        dry = 0.24 + t * 0.12;
+        drz = 0.18 + t * 0.14;
+      } else if (p < 0.72) {
+        const t = smoothstep01((p - 0.5) / 0.22);
+        const seatBump = p > 0.66 ? Math.sin(((p - 0.66) / 0.06) * Math.PI) * 0.02 : 0;
+        dx = ik.magX - (1 - t) * 0.025;
+        dy = ik.magY + magDropY * 0.92 + seatBump;
+        dz = ik.magZ + (1 - t) * 0.015;
+        drx = 0.22 + (1 - t) * 0.18;
+        dry = 0.24 + (1 - t) * 0.12;
+        drz = 0.18 + (1 - t) * 0.14;
+        openPalm = p > 0.67;
+      } else {
+        const r = 1 - smoothstep01((p - 0.72) / 0.18);
+        dx = ik.magX * r;
+        dy = ik.magY * r;
+        dz = ik.magZ * r;
+        drx = 0.22 * r;
+        dry = 0.24 * r;
+        drz = 0.18 * r;
+      }
+      this.setLeftHandOpen(weaponId, openPalm);
+      hand.position.set(basePos.x + dx, basePos.y + dy, basePos.z + dz);
+      hand.rotation.set(baseRot.x + drx, baseRot.y + dry, baseRot.z + drz);
+      return;
+    }
+
+    const magEnd = isEmpty ? 0.68 : 0.88;
     if (p < 0.18) {
-      // Phase 1: slide left hand from forend down/back toward magazine well
       const w = smoothstep01(p / 0.18);
       dx = ik.magX * w;
       dy = ik.magY * w;
@@ -1171,83 +1391,99 @@ export class ViewmodelRig {
       drx = 0.22 * w;
       dry = 0.24 * w;
       drz = 0.18 * w;
-    } else if (p < 0.48) {
-      // Phase 2: pull magazine downward tracking magGroup.position.y drop
-      const t = smoothstep01((p - 0.18) / 0.3);
+      openPalm = p > 0.06;
+    } else if (p < 0.44) {
+      const t = smoothstep01((p - 0.18) / 0.26);
       dx = ik.magX - t * 0.025;
       dy = ik.magY + magDropY * 0.92;
       dz = ik.magZ + t * 0.015;
       drx = 0.22 + t * 0.2;
       dry = 0.24 + t * 0.12;
       drz = 0.18 + t * 0.16;
-    } else if (p < 0.72) {
-      // Phase 3: lift fresh magazine up into magwell and seat firmly
-      const t = smoothstep01((p - 0.48) / 0.24);
-      const seatBump = p > 0.66 ? Math.sin(((p - 0.66) / 0.06) * Math.PI) * 0.016 : 0;
+    } else if (p < magEnd) {
+      const span = Math.max(0.05, magEnd - 0.44);
+      const t = smoothstep01((p - 0.44) / span);
+      const seatBump =
+        p > magEnd - 0.08 ? Math.sin(((p - (magEnd - 0.08)) / 0.08) * Math.PI) * 0.018 : 0;
       dx = ik.magX - (1 - t) * 0.025;
       dy = ik.magY + magDropY * 0.92 + seatBump;
       dz = ik.magZ + (1 - t) * 0.015;
       drx = 0.22 + (1 - t) * 0.2;
       dry = 0.24 + (1 - t) * 0.12;
       drz = 0.18 + (1 - t) * 0.16;
-    } else if (weaponId === 'qargi') {
-      // Phase 4 (QARĞI): dramatic open left-hand forward palm-slap / charging-handle rack
-      const localT = (p - 0.72) / 0.28;
-      const slapSweep = Math.sin(Math.min(1, localT / 0.52) * Math.PI);
-      const returnFade = localT > 0.58 ? 1 - smoothstep01((localT - 0.58) / 0.42) : 1;
-      dx = (ik.boltX - 0.048 * slapSweep) * returnFade;
-      dy = (ik.boltY + 0.062 * slapSweep) * returnFade;
-      dz = (ik.boltZ - 0.085 * slapSweep) * returnFade + boltPullZ * 1.05 * slapSweep;
-      drx = (-0.32 - 0.18 * slapSweep) * returnFade;
-      dry = 0.16 * slapSweep * returnFade;
-      drz = (0.42 + 0.24 * slapSweep) * returnFade;
+      openPalm = p > magEnd - 0.06;
+    } else if (isEmpty && (weaponId === 'qargi' || weaponId === 'burulgan' || weaponId === 'caxmaq')) {
+      const localT = (p - magEnd) / (1 - magEnd);
+      const slapSweep = Math.sin(Math.min(1, localT / 0.56) * Math.PI);
+      const returnFade = localT > 0.62 ? 1 - smoothstep01((localT - 0.62) / 0.38) : 1;
+      openPalm = localT < 0.72;
+      if (weaponId === 'burulgan') {
+        // Carbine-style fast left-side bolt-catch slap
+        dx = (ik.boltX - 0.036 * slapSweep) * returnFade;
+        dy = (ik.boltY + 0.028 * slapSweep) * returnFade;
+        dz = (ik.boltZ - 0.022 * slapSweep) * returnFade;
+        drx = -0.22 * slapSweep * returnFade;
+        dry = 0.2 * slapSweep * returnFade;
+        drz = (0.34 + 0.22 * slapSweep) * returnFade;
+      } else if (weaponId === 'caxmaq') {
+        // Glock-18 slingshot slide release over top rear serrations
+        dx = (ik.boltX - 0.018 * slapSweep) * returnFade;
+        dy = (ik.boltY + 0.014 * slapSweep) * returnFade;
+        dz = (ik.boltZ + boltPullZ * 0.9) * returnFade;
+        drx = -0.28 * slapSweep * returnFade;
+        dry = 0.18 * slapSweep * returnFade;
+        drz = 0.32 * slapSweep * returnFade;
+      } else {
+        // QARĞI charging-handle rack with open palm
+        dx = (ik.boltX - 0.048 * slapSweep) * returnFade;
+        dy = (ik.boltY + 0.062 * slapSweep) * returnFade;
+        dz = (ik.boltZ - 0.065 * slapSweep) * returnFade + boltPullZ * 1.05 * slapSweep;
+        drx = (-0.32 - 0.18 * slapSweep) * returnFade;
+        dry = 0.16 * slapSweep * returnFade;
+        drz = (0.42 + 0.24 * slapSweep) * returnFade;
+      }
     } else {
-      // Phase 4: rack charging handle/bolt and return cleanly to forend
-      const localT = (p - 0.72) / 0.28;
-      const reach = localT < 0.3 ? smoothstep01(localT / 0.3) : 1 - smoothstep01((localT - 0.3) / 0.7);
-      const blendToBolt = smoothstep01(localT / 0.26);
-      const startX = ik.magX * (1 - blendToBolt) + ik.boltX * blendToBolt;
-      const startY = ik.magY * (1 - blendToBolt) + ik.boltY * blendToBolt;
-      const startZ = ik.magZ * (1 - blendToBolt) + ik.boltZ * blendToBolt;
-      const returnFade = localT > 0.65 ? 1 - smoothstep01((localT - 0.65) / 0.35) : 1;
-
-      dx = startX * returnFade;
-      dy = startY * returnFade;
-      dz = startZ * returnFade + boltPullZ * 0.98 * reach;
-      drx = (0.22 * (1 - blendToBolt) - 0.26 * blendToBolt) * returnFade;
-      dry = 0.24 * (1 - blendToBolt) * returnFade;
-      drz = (0.18 * (1 - blendToBolt) + 0.32 * blendToBolt) * returnFade;
+      // Tactical reload: skip bolt/slide rack, return smoothly from magwell to support grip
+      const r = 1 - smoothstep01((p - magEnd) / Math.max(0.01, 1 - magEnd));
+      dx = ik.magX * r;
+      dy = ik.magY * r;
+      dz = ik.magZ * r;
+      drx = 0.22 * r;
+      dry = 0.24 * r;
+      drz = 0.18 * r;
     }
 
+    this.setLeftHandOpen(weaponId, openPalm);
     hand.position.set(basePos.x + dx, basePos.y + dy, basePos.z + dz);
     hand.rotation.set(baseRot.x + drx, baseRot.y + dry, baseRot.z + drz);
   }
 
-  private applyBoltHandIk(rig: WeaponModelRig, weaponId: WeaponId, p: number): void {
+  private applyBoltHandIk(rig: WeaponModelRig, weaponId: WeaponId, p: number, weightOverride?: number): void {
     const hand = rig.rightHandGroup;
     if (!hand || weaponId !== 'leylek') return;
 
     const basePos = this.rightHandBasePos[weaponId];
     const baseRot = this.rightHandBaseRot[weaponId];
 
-    // Closed bolt knob sits at (+0.082, -0.028, +0.056) relative to boltGroup origin (0, 0.022, -0.01)
+    // Closed CheyTac bolt knob sits near (+0.088, -0.025, 0) relative to receiver BoltGroup pivot
     const rz = rig.boltGroup.rotation.z;
-    const knobLocalX = 0.082 * Math.cos(rz) + 0.028 * Math.sin(rz);
-    const knobLocalY = 0.082 * Math.sin(rz) - 0.028 * Math.cos(rz);
-    const knobDeltaX = knobLocalX - 0.082;
-    const knobDeltaY = knobLocalY - -0.028;
+    const knobLocalX = 0.088 * Math.cos(rz);
+    const knobLocalY = 0.088 * Math.sin(rz);
+    const knobDeltaX = knobLocalX - 0.088;
+    const knobDeltaY = knobLocalY;
     const boltPullZ = rig.boltGroup.position.z - this.boltBaseZ[weaponId];
 
-    // Base offset from right pistol-grip hand to closed bolt knob
     const reachX = 0.068;
     const reachY = 0.096;
     const reachZ = -0.06;
 
     let w = 1;
-    if (p < 0.16) {
-      w = smoothstep01(p / 0.16);
-    } else if (p > 0.82) {
-      w = 1 - smoothstep01((p - 0.82) / 0.18);
+    if (weightOverride !== undefined) {
+      w = weightOverride;
+    } else if (p < 0.2) {
+      w = smoothstep01(p / 0.2);
+    } else if (p > 0.84) {
+      w = 1 - smoothstep01((p - 0.84) / 0.16);
     }
 
     hand.position.set(
@@ -1399,7 +1635,7 @@ export class ViewmodelRig {
     }
 
     rig.magGroup.position.y = this.magBaseY[weaponId];
-    rig.magGroup.rotation.x = weaponId === 'burulgan' ? -0.19 : weaponId === 'qargi' ? 0.17 : 0;
+    rig.magGroup.rotation.x = this.magBaseRotX[weaponId];
     rig.boltGroup.position.z = this.boltBaseZ[weaponId];
     rig.boltGroup.rotation.z = 0;
     this.resetHandsToBase(rig, weaponId);
@@ -1416,6 +1652,22 @@ export class ViewmodelRig {
     let extraRz = this.recoilRoll.pos;
     let extraZ = this.recoilZ.pos;
     let extraY = 0;
+
+    // Crisp fast reciprocating slide/bolt blowback during fire showcase
+    if (weaponId === 'qargi' || weaponId === 'burulgan' || weaponId === 'caxmaq') {
+      const slideStroke = weaponId === 'caxmaq' ? 0.042 : weaponId === 'burulgan' ? 0.058 : 0.072;
+      this.slideKick *= Math.exp(-16 * dt);
+      if (this.slideKick > 0.002 && animState !== 'reload') {
+        rig.boltGroup.position.z = this.boltBaseZ[weaponId] + this.slideKick * slideStroke;
+      }
+      if (isDualBurulgan) {
+        this.leftSlideKick *= Math.exp(-16 * dt);
+        if (this.leftSlideKick > 0.002 && animState !== 'reload') {
+          this.burulganDualLeft.boltGroup.position.z =
+            this.dualLeftBoltBaseZ + this.leftSlideKick * 0.058;
+        }
+      }
+    }
 
     if (animState === 'reload') {
       const tilt = Math.sin(animProgress * Math.PI);
@@ -1556,7 +1808,9 @@ export class ViewmodelRig {
     if (weaponId === 'qarmaq' || weaponId === 'qumbara') return;
 
     const isDualLeft = weaponId === 'burulgan' && this.burulganDual && dualHand === 'left';
+    this.recentFireTimer = 0.28;
     if (isDualLeft) {
+      this.leftSlideKick = 1.0;
       this.leftRecoilRollSign = -this.leftRecoilRollSign;
       this.leftRecoilZ.impulse(1.42);
       this.leftRecoilPitch.impulse(1.02);
@@ -1583,6 +1837,7 @@ export class ViewmodelRig {
     const zScale = isAdsTight ? 0.78 : 1.0;
     const angScale = isAdsTight ? 0.58 : 1.0;
     this.recoilRollSign = -this.recoilRollSign;
+    this.slideKick = 1.0;
 
     if (weaponId === 'leylek') {
       this.recoilZ.impulse(3.35 * zScale);
@@ -1644,9 +1899,24 @@ export class ViewmodelRig {
     hideForScope: boolean,
     moveSpeed: number,
     grounded: boolean,
+    motion?: ViewmodelMotionContext,
   ): void {
     this.applyLightingProfile(false);
     this.killStar3D.update(dt);
+    const isReloadEmpty = Boolean(motion?.isReloadEmpty);
+    const isSlideLocked = Boolean(motion?.isSlideLocked);
+    const isCrouching = Boolean(motion?.isCrouching);
+    const isSilent = Boolean(motion?.isSilent);
+    const strafeTiltRad = motion?.strafeTiltRad ?? 0;
+    const landDipOffset = motion?.landDipOffset ?? 0;
+
+    if (this.recentFireTimer > 0) {
+      this.recentFireTimer = Math.max(0, this.recentFireTimer - dt);
+    }
+    this.slideKick *= Math.exp(-16 * dt);
+    if (this.slideKick < 0.002) this.slideKick = 0;
+    this.leftSlideKick *= Math.exp(-16 * dt);
+    if (this.leftSlideKick < 0.002) this.leftSlideKick = 0;
     if (weaponId !== this.currentId) {
       this.rigs[this.currentId].root.visible = false;
       this.rigs[this.currentId].muzzleFlash.visible = false;
@@ -1732,6 +2002,30 @@ export class ViewmodelRig {
     this.swayLagY *= lagDecay;
     this.swayRoll *= lagDecay;
 
+    const wantsSprint =
+      grounded &&
+      moveSpeed > 4.6 &&
+      !isAds &&
+      animState === 'idle' &&
+      !isCrouching &&
+      !isSilent &&
+      this.recentFireTimer <= 0 &&
+      weaponId !== 'qarmaq' &&
+      weaponId !== 'qumbara';
+    const sprintRate = wantsSprint ? 9.5 : 22;
+    this.sprintBlend = THREE.MathUtils.lerp(
+      this.sprintBlend,
+      wantsSprint ? 1 : 0,
+      1 - Math.exp(-sprintRate * dt),
+    );
+    if (this.sprintBlend < 0.002 && !wantsSprint) this.sprintBlend = 0;
+
+    this.crouchBlend = THREE.MathUtils.lerp(
+      this.crouchBlend,
+      isCrouching && !isAds ? 1 : 0,
+      1 - Math.exp(-12 * dt),
+    );
+
     const hip = isDualBurulgan ? DUAL_BURULGAN_RIGHT_POSE : HIP_POSES[weaponId];
     const ads = isDualBurulgan ? DUAL_BURULGAN_RIGHT_POSE : ADS_POSES[weaponId];
     const inertiaScale = 1 - this.adsBlend * 0.85;
@@ -1745,14 +2039,53 @@ export class ViewmodelRig {
       this.swayRoll * inertiaScale +
       this.recoilRoll.pos;
 
-    // Idle breathing & crisp figure-8 walk bob
-    this.swayTime += dt * (moveSpeed > 0.6 && grounded ? 8.2 : 1.7);
+    // Sprint low-ready / cradled stance learned from tactical FPS references
+    if (this.sprintBlend > 0.001) {
+      const sp = this.sprintBlend;
+      if (weaponId === 'caxmaq') {
+        y -= sp * 0.032;
+        rx += sp * 0.16;
+        rz -= sp * 0.14;
+      } else if (weaponId === 'leylek') {
+        x -= sp * 0.06;
+        y -= sp * 0.052;
+        rx -= sp * 0.18;
+        ry += sp * 0.34;
+        rz -= sp * 0.22;
+      } else {
+        x -= sp * 0.055;
+        y -= sp * 0.044;
+        rx -= sp * 0.22;
+        ry += sp * 0.38;
+        rz -= sp * 0.28;
+      }
+    }
+
+    // Crouch tactical inward cant, lateral strafe bank, and landing impact dip
+    if (this.crouchBlend > 0.001) {
+      rz += this.crouchBlend * 0.085;
+      y -= this.crouchBlend * 0.015;
+    }
+    rz += strafeTiltRad * 1.35 * inertiaScale;
+    y -= landDipOffset * 0.42 * inertiaScale;
+    rx -= landDipOffset * 0.55 * inertiaScale;
+
+    // Per-weapon idle breathing (calm 3s sniper rhythm) & figure-8 walk bob (FPS_Pistol_Walk)
+    const walkFreq = weaponId === 'caxmaq' ? 9.6 : weaponId === 'leylek' ? 6.8 : 8.2;
+    const breathFreq = weaponId === 'leylek' ? 1.05 : 1.7;
+    this.swayTime += dt * (moveSpeed > 0.6 && grounded ? walkFreq : breathFreq);
     const moveRatio = grounded ? Math.min(1, moveSpeed / 6.2) : 0.15;
-    const swayAmt = inertiaScale * (0.0028 + moveRatio * 0.0115);
+    const crouchSwayScale = 1 - this.crouchBlend * 0.35;
+    const swayAmt = inertiaScale * crouchSwayScale * (0.0028 + moveRatio * 0.0115);
     const bobX = Math.cos(this.swayTime) * swayAmt;
-    const bobY = Math.abs(Math.sin(this.swayTime)) * swayAmt * 0.85;
+    const bobY = -Math.abs(Math.sin(this.swayTime)) * swayAmt * 0.72;
     x += bobX;
     y += bobY;
+    if (weaponId === 'caxmaq' && grounded && moveSpeed > 0.6) {
+      rx -= Math.abs(Math.sin(this.swayTime)) * 0.016 * moveRatio * inertiaScale;
+    } else if (weaponId === 'leylek' && moveSpeed <= 0.6) {
+      rz += Math.sin(this.swayTime * 0.5) * 0.012 * inertiaScale;
+    }
 
     let lx = DUAL_BURULGAN_LEFT_POSE.x + this.swayLagX * inertiaScale + bobX;
     let ly = DUAL_BURULGAN_LEFT_POSE.y + this.swayLagY * inertiaScale + bobY;
@@ -1786,9 +2119,10 @@ export class ViewmodelRig {
 
     // Reset animated sub-parts and hands to their base transforms
     rig.magGroup.position.y = this.magBaseY[weaponId];
-    rig.magGroup.rotation.x = weaponId === 'burulgan' ? -0.19 : weaponId === 'qargi' ? 0.17 : 0;
+    rig.magGroup.rotation.x = this.magBaseRotX[weaponId];
     rig.boltGroup.position.z = this.boltBaseZ[weaponId];
     rig.boltGroup.rotation.z = 0;
+    this.setLeftHandOpen(weaponId, false);
     this.resetHandsToBase(rig, weaponId);
 
     if (isDualBurulgan) {
@@ -1802,18 +2136,18 @@ export class ViewmodelRig {
       }
     }
 
-    // Crisp reciprocating bolt kick for rifles/SMGs and slide blowback for pistol
+    // Independent fast reciprocating blowback + authentic slide/bolt lock-back on empty
     if (
       (weaponId === 'qargi' || weaponId === 'burulgan' || weaponId === 'caxmaq') &&
       animState !== 'reload'
     ) {
-      const boltGain = weaponId === 'burulgan' ? 1.35 : weaponId === 'caxmaq' ? 1.15 : 1.25;
-      const boltCap = weaponId === 'burulgan' ? 0.075 : weaponId === 'caxmaq' ? 0.068 : 0.085;
-      rig.boltGroup.position.z =
-        this.boltBaseZ[weaponId] + Math.min(boltCap, Math.max(0, this.recoilZ.pos) * boltGain);
+      const slideStroke = weaponId === 'caxmaq' ? 0.042 : weaponId === 'burulgan' ? 0.055 : 0.072;
+      const locked = isSlideLocked && (weaponId === 'caxmaq' || weaponId === 'burulgan');
+      const offset = locked ? slideStroke : this.slideKick * slideStroke;
+      rig.boltGroup.position.z = this.boltBaseZ[weaponId] + offset;
       if (isDualBurulgan) {
-        this.burulganDualLeft.boltGroup.position.z =
-          this.dualLeftBoltBaseZ + Math.min(0.075, Math.max(0, this.leftRecoilZ.pos) * 1.35);
+        const leftOffset = locked ? 0.055 : this.leftSlideKick * 0.055;
+        this.burulganDualLeft.boltGroup.position.z = this.dualLeftBoltBaseZ + leftOffset;
       }
     }
 
@@ -1860,8 +2194,9 @@ export class ViewmodelRig {
     } else if (animState === 'reload') {
       const p = animProgress;
       const tilt = Math.sin(p * Math.PI);
+      const slideStroke = weaponId === 'caxmaq' ? 0.042 : weaponId === 'burulgan' ? 0.055 : 0.075;
+
       if (isDualBurulgan) {
-        // Symmetric outward/downward dip so both magazines feel reloaded together.
         x += tilt * 0.04;
         y -= tilt * 0.11;
         rz -= tilt * 0.3;
@@ -1871,53 +2206,104 @@ export class ViewmodelRig {
         ly -= tilt * 0.11;
         lrz += tilt * 0.3;
         lrx += tilt * 0.18;
+      } else if (weaponId === 'caxmaq') {
+        // USP / FPS_Pistol_Reload: -20° drop flick -> cant (+32° tactical / +45° empty) -> palm seat -> optional slide release
+        const dropFlick = p < 0.25 ? Math.sin((p / 0.25) * Math.PI) : 0;
+        const cantMax = isReloadEmpty ? 0.78 : 0.56;
+        const cantWave = p < 0.72 ? smoothstep01(p / 0.22) * (1 - smoothstep01((p - 0.52) / 0.2)) : 0;
+        const releaseJolt = isReloadEmpty && p > 0.74 && p < 0.9 ? Math.sin(((p - 0.74) / 0.16) * Math.PI) : 0;
+        x -= tilt * 0.048;
+        y -= tilt * 0.072 - releaseJolt * 0.012;
+        rz += -dropFlick * 0.35 + cantWave * cantMax;
+        rx += tilt * 0.14 + releaseJolt * 0.08;
       } else if (weaponId === 'qargi') {
-        // Exaggerated clockwise bullpup roll presenting rear magwell during strip/insert
-        const rollWave = p < 0.72 ? Math.sin((p / 0.72) * Math.PI) : 0;
-        const slapJolt = p >= 0.72 && p < 0.88 ? Math.sin(((p - 0.72) / 0.16) * Math.PI) : 0;
+        // Bullpup rear magwell roll (+32°), then inward cant (-41°) for charging-handle rack only when empty
+        const rollWave = p < 0.68 ? Math.sin((p / 0.68) * Math.PI) : 0;
+        const rackWave = isReloadEmpty && p >= 0.68 ? Math.sin(((p - 0.68) / 0.32) * Math.PI) : 0;
         x -= tilt * 0.068;
-        y -= tilt * 0.088 + slapJolt * 0.018;
-        rz += rollWave * 0.56 + slapJolt * 0.14;
-        rx += tilt * 0.16 - slapJolt * 0.09;
-      } else {
-        x -= tilt * 0.06;
-        y -= tilt * 0.09;
-        rz += tilt * 0.42;
-        rx += tilt * 0.16;
+        y -= tilt * 0.088 + rackWave * 0.018;
+        rz += rollWave * 0.56 - rackWave * 0.72;
+        rx += tilt * 0.16 - rackWave * 0.09;
+      } else if (weaponId === 'burulgan') {
+        // Kriss Vector / Carbine: cant for stick mag swap -> snappy bolt-catch slap when empty
+        const slapJolt = isReloadEmpty && p > 0.72 && p < 0.9 ? Math.sin(((p - 0.72) / 0.18) * Math.PI) : 0;
+        x -= tilt * 0.045;
+        y -= tilt * 0.078 - slapJolt * 0.016;
+        rz += tilt * 0.38 - slapJolt * 0.16;
+        rx += tilt * 0.12 - slapJolt * 0.06;
+      } else if (weaponId === 'leylek') {
+        // Heavy sniper: slight forward/upward cant with heavy mag-seat inertia heave
+        const seatHeave = p > 0.62 && p < 0.76 ? Math.sin(((p - 0.62) / 0.14) * Math.PI) : 0;
+        x -= tilt * 0.042;
+        y += tilt * 0.024 + seatHeave * 0.024;
+        rz += tilt * 0.28;
+        rx += tilt * 0.14;
       }
 
-      if (p > 0.18 && p < 0.72) {
+      // Magazine drop & re-seat choreography (real separated MagGroup!)
+      const magStart = weaponId === 'leylek' && isReloadEmpty ? 0.22 : 0.16;
+      const magMid = weaponId === 'leylek' && isReloadEmpty ? 0.48 : 0.44;
+      const magEnd = isReloadEmpty ? 0.68 : 0.88;
+      if (p > magStart && p < magEnd) {
         const magT =
-          p < 0.48
-            ? smoothstep01((p - 0.18) / 0.3)
-            : 1 - smoothstep01((p - 0.48) / 0.24);
-        const drop = Math.max(0, magT) * 0.22;
+          p < magMid
+            ? smoothstep01((p - magStart) / (magMid - magStart))
+            : 1 - smoothstep01((p - magMid) / (magEnd - magMid));
+        const dropAmt = weaponId === 'caxmaq' ? 0.17 : weaponId === 'leylek' ? 0.24 : 0.22;
+        const drop = Math.max(0, magT) * dropAmt;
         rig.magGroup.position.y = this.magBaseY[weaponId] - drop;
-        rig.magGroup.rotation.x = -Math.max(0, magT) * 0.28;
+        rig.magGroup.rotation.x = this.magBaseRotX[weaponId] - Math.max(0, magT) * (weaponId === 'caxmaq' ? 0.12 : 0.26);
         if (isDualBurulgan) {
           this.burulganDualLeft.magGroup.position.y = this.dualLeftMagBaseY - drop;
-          this.burulganDualLeft.magGroup.rotation.x = -Math.max(0, magT) * 0.28;
+          this.burulganDualLeft.magGroup.rotation.x = -0.19 - Math.max(0, magT) * 0.26;
         }
       }
-      if (p > 0.72 && p < 0.96) {
-        const boltT = Math.sin(((p - 0.72) / 0.24) * Math.PI);
-        rig.boltGroup.position.z = this.boltBaseZ[weaponId] + boltT * 0.085;
-        if (isDualBurulgan) {
-          this.burulganDualLeft.boltGroup.position.z = this.dualLeftBoltBaseZ + boltT * 0.085;
+
+      // Slide/bolt mechanics during empty reload
+      if (isReloadEmpty) {
+        if (weaponId === 'leylek') {
+          // Open bolt -> keep visibly open during mag swap -> push forward & lock closed
+          if (p < 0.18) {
+            const t = smoothstep01(p / 0.18);
+            rig.boltGroup.rotation.z = Math.min(1, t * 2) * 0.78;
+            rig.boltGroup.position.z = this.boltBaseZ[weaponId] + Math.max(0, t * 2 - 1) * 0.1;
+            this.applyBoltHandIk(rig, weaponId, p, Math.min(1, p / 0.1));
+          } else if (p < 0.72) {
+            rig.boltGroup.rotation.z = 0.78;
+            rig.boltGroup.position.z = this.boltBaseZ[weaponId] + 0.1;
+          } else if (p < 0.92) {
+            const t = 1 - smoothstep01((p - 0.72) / 0.2);
+            rig.boltGroup.rotation.z = Math.min(1, t * 2) * 0.78;
+            rig.boltGroup.position.z = this.boltBaseZ[weaponId] + Math.max(0, t * 2 - 1) * 0.1;
+            this.applyBoltHandIk(rig, weaponId, p, 1);
+          } else {
+            this.applyBoltHandIk(rig, weaponId, p, 1 - smoothstep01((p - 0.92) / 0.08));
+          }
+        } else if (weaponId === 'caxmaq' || weaponId === 'burulgan') {
+          // Slide/bolt starts locked back and slams forward cleanly at 0.78
+          const releaseT = p < 0.78 ? 1 : 1 - smoothstep01((p - 0.78) / 0.08);
+          rig.boltGroup.position.z = this.boltBaseZ[weaponId] + releaseT * slideStroke;
+          if (isDualBurulgan) {
+            this.burulganDualLeft.boltGroup.position.z = this.dualLeftBoltBaseZ + releaseT * 0.055;
+          }
+        } else if (weaponId === 'qargi' && p > 0.72 && p < 0.96) {
+          const boltT = Math.sin(((p - 0.72) / 0.24) * Math.PI);
+          rig.boltGroup.position.z = this.boltBaseZ[weaponId] + boltT * 0.075;
         }
       }
+
       if (!isDualBurulgan) {
-        this.applyReloadHandIk(rig, weaponId, p);
+        this.applyReloadHandIk(rig, weaponId, p, isReloadEmpty);
       }
     } else if (animState === 'bolt' && weaponId === 'leylek') {
       const p = animProgress;
       const cycleTilt = Math.sin(p * Math.PI);
-      x -= cycleTilt * 0.032;
-      y += cycleTilt * 0.036;
-      rz += cycleTilt * 0.28;
-      rx += cycleTilt * 0.13;
-      ry += cycleTilt * 0.08;
       const bolt = this.sampleLeylekBoltCycle(p);
+      x -= cycleTilt * 0.032;
+      y += cycleTilt * 0.034;
+      rz += cycleTilt * 0.26 + bolt.rollRad;
+      rx += cycleTilt * 0.12;
+      ry += cycleTilt * 0.08;
       rig.boltGroup.rotation.z = bolt.rotZ;
       rig.boltGroup.position.z = this.boltBaseZ[weaponId] + bolt.pullZ;
       this.applyBoltHandIk(rig, weaponId, p);
@@ -1937,13 +2323,37 @@ export class ViewmodelRig {
     } else if (animState === 'throw' && weaponId === 'qumbara') {
       const p = animProgress;
       if (p < 0.38) {
-        const t = p / 0.38;
+        // Left open hand reaches to pull grenade pin
+        const t = smoothstep01(p / 0.38);
         rig.boltGroup.position.z = this.boltBaseZ[weaponId] + t * 0.08;
-        y += t * 0.06;
-        z += t * 0.1;
-        rx += t * 0.38;
+        y += t * 0.05;
+        z += t * 0.08;
+        rx += t * 0.32;
+        if (rig.leftHandGroup) {
+          this.setLeftHandOpen(weaponId, true);
+          rig.leftHandGroup.position.set(
+            this.leftHandBasePos.qumbara.x + t * 0.05,
+            this.leftHandBasePos.qumbara.y + t * 0.04,
+            this.leftHandBasePos.qumbara.z - t * 0.02,
+          );
+        }
+      } else if (p < 0.55) {
+        // Yank pin outward
+        const t = smoothstep01((p - 0.38) / 0.17);
+        y += 0.05 - t * 0.04;
+        z += 0.08 - t * 0.06;
+        rx += 0.32 - t * 0.25;
+        if (rig.leftHandGroup) {
+          this.setLeftHandOpen(weaponId, true);
+          rig.leftHandGroup.position.set(
+            this.leftHandBasePos.qumbara.x + 0.05 - t * 0.14,
+            this.leftHandBasePos.qumbara.y + 0.04 - t * 0.06,
+            this.leftHandBasePos.qumbara.z - 0.02 + t * 0.06,
+          );
+        }
       } else {
-        const t = (p - 0.38) / 0.62;
+        // Forward whip throw release
+        const t = (p - 0.55) / 0.45;
         y -= Math.sin(t * Math.PI) * 0.14;
         z -= Math.sin(t * Math.PI) * 0.24;
         rx -= Math.sin(t * Math.PI) * 0.9;
@@ -1962,11 +2372,28 @@ export class ViewmodelRig {
         lry += Math.sin(p * Math.PI * 2) * 0.48;
         lrz += curve * 0.32;
       } else {
-        x -= curve * 0.12;
-        y += curve * 0.05;
-        ry += Math.sin(p * Math.PI * 2) * 0.68;
-        rz += curve * 0.48;
-        rx -= curve * 0.12;
+        // Two-flank showcase inspect: left flank -> right flank flip -> subtle bolt press-check
+        x -= curve * 0.1;
+        y += curve * 0.045;
+        if (p < 0.45) {
+          const t = smoothstep01(p / 0.22);
+          rz += t * 0.78;
+          ry += t * 0.52;
+        } else if (p < 0.8) {
+          const t = smoothstep01((p - 0.45) / 0.18);
+          rz += THREE.MathUtils.lerp(0.78, -0.52, t);
+          ry += THREE.MathUtils.lerp(0.52, -0.44, t);
+          // Subtle press-check on rifles/pistol
+          if (weaponId === 'qargi' || weaponId === 'burulgan' || weaponId === 'caxmaq') {
+            const pc = Math.sin(Math.min(1, Math.max(0, (p - 0.56) / 0.2)) * Math.PI);
+            rig.boltGroup.position.z = this.boltBaseZ[weaponId] + pc * 0.022;
+          }
+        } else {
+          const r = 1 - smoothstep01((p - 0.8) / 0.2);
+          rz -= 0.52 * r;
+          ry -= 0.44 * r;
+        }
+        rx -= curve * 0.1;
       }
     }
 

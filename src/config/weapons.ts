@@ -41,6 +41,7 @@ export interface WeaponConfig {
   magSize: number;
   reserveAmmo: number;
   reloadTime: number;
+  emptyReloadTime?: number;
   drawTime: number;
   inspectTime: number;
   zoomLevels: readonly number[];
@@ -163,6 +164,7 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
     magSize: 30,
     reserveAmmo: 120,
     reloadTime: 2.4,
+    emptyReloadTime: 2.75,
     drawTime: 0.36,
     inspectTime: 1.8,
     zoomLevels: [1.5],
@@ -199,6 +201,7 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
     magSize: 5,
     reserveAmmo: 25,
     reloadTime: 3.4,
+    emptyReloadTime: 3.95,
     drawTime: 0.52,
     inspectTime: 2.2,
     zoomLevels: [4, 8],
@@ -239,6 +242,7 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
     magSize: 12,
     reserveAmmo: 48,
     reloadTime: 1.5,
+    emptyReloadTime: 1.85,
     drawTime: 0.25,
     inspectTime: 1.4,
     zoomLevels: [1.15],
@@ -322,6 +326,7 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
     magSize: 33,
     reserveAmmo: 165,
     reloadTime: 1.9,
+    emptyReloadTime: 2.25,
     drawTime: 0.30,
     inspectTime: 1.6,
     zoomLevels: [1.25],

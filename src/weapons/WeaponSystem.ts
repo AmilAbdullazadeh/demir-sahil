@@ -15,6 +15,8 @@ export interface WeaponRuntimeState {
   reserveAmmo: number;
   fireCooldown: number;
   reloadTimer: number;
+  reloadWasEmpty: boolean;
+  reloadDuration: number;
   drawTimer: number;
   inspectTimer: number;
   boltTimer: number;
@@ -120,6 +122,27 @@ export class WeaponSystem {
     return id === 'burulgan' && this.burulganDual ? base * DUAL_BURULGAN_RELOAD_MULT : base;
   }
 
+  public isReloadEmpty(): boolean {
+    return this.getActiveState().reloadWasEmpty;
+  }
+
+  public getActiveReloadDuration(): number {
+    const st = this.getActiveState();
+    return st.reloadDuration > 0 ? st.reloadDuration : this.getEffectiveReloadTime(this.activeId);
+  }
+
+  public isSlideLockedBack(id: WeaponId = this.activeId): boolean {
+    if (id !== 'caxmaq' && id !== 'burulgan') return false;
+    const st = this.states[id];
+    if (st.magAmmo === 0 && st.reloadTimer <= 0) return true;
+    if (st.reloadTimer > 0 && st.reloadWasEmpty) {
+      const dur = st.reloadDuration > 0 ? st.reloadDuration : this.getEffectiveReloadTime(id);
+      const progress = dur > 0 ? 1 - st.reloadTimer / dur : 1;
+      return progress < 0.78;
+    }
+    return false;
+  }
+
   /**
    * Switches BURULGAN between single (`33`) and dual-wield (`66`) mode while
    * strictly conserving total ammunition (`magAmmo + reserveAmmo`).
@@ -147,6 +170,8 @@ export class WeaponSystem {
     }
 
     st.reloadTimer = 0;
+    st.reloadWasEmpty = false;
+    st.reloadDuration = 0;
     st.inspectTimer = 0;
     this.burulganDual = dual;
     this.burulganNextHand = 'right';
@@ -257,9 +282,10 @@ export class WeaponSystem {
   public getAnimProgress(): number {
     const cfg = this.getActiveConfig();
     const st = this.getActiveState();
-    const reloadTime = this.getEffectiveReloadTime(cfg.id);
+    const reloadTime =
+      st.reloadDuration > 0 ? st.reloadDuration : this.getEffectiveReloadTime(cfg.id);
     if (st.drawTimer > 0) return 1 - st.drawTimer / cfg.drawTime;
-    if (st.reloadTimer > 0 && reloadTime > 0) return 1 - st.reloadTimer / reloadTime;
+    if (st.reloadTimer > 0 && reloadTime > 0) return 1 - st.reloadTimer / Math.max(0.01, reloadTime);
     if (st.throwTimer > 0) return 1 - st.throwTimer / 0.46;
     if (st.meleeTimer > 0) {
       return 1 - st.meleeTimer / Math.max(0.01, this.activeMeleeDuration);
@@ -317,6 +343,8 @@ export class WeaponSystem {
     if (id === this.activeId) return false;
     const prev = this.states[this.activeId];
     prev.reloadTimer = 0;
+    prev.reloadWasEmpty = false;
+    prev.reloadDuration = 0;
     prev.inspectTimer = 0;
     prev.zoomIndex = 0;
     prev.meleeTimer = 0;
@@ -368,6 +396,8 @@ export class WeaponSystem {
       st.reloadTimer -= dt;
       if (st.reloadTimer <= 0) {
         st.reloadTimer = 0;
+        st.reloadWasEmpty = false;
+        st.reloadDuration = 0;
         const needed = this.getEffectiveMagSize(cfg.id) - st.magAmmo;
         const taken = Math.min(needed, st.reserveAmmo);
         st.magAmmo += taken;
@@ -595,6 +625,8 @@ export class WeaponSystem {
       reserveAmmo: cfg.reserveAmmo,
       fireCooldown: 0,
       reloadTimer: 0,
+      reloadWasEmpty: false,
+      reloadDuration: 0,
       drawTimer: 0,
       inspectTimer: 0,
       boltTimer: 0,
@@ -607,7 +639,13 @@ export class WeaponSystem {
   }
 
   private startReload(cfg: WeaponConfig, st: WeaponRuntimeState): void {
-    st.reloadTimer = this.getEffectiveReloadTime(cfg.id);
+    const wasEmpty = st.magAmmo === 0;
+    const baseDur = wasEmpty && cfg.emptyReloadTime ? cfg.emptyReloadTime : cfg.reloadTime;
+    const dur =
+      cfg.id === 'burulgan' && this.burulganDual ? baseDur * DUAL_BURULGAN_RELOAD_MULT : baseDur;
+    st.reloadWasEmpty = wasEmpty;
+    st.reloadDuration = dur;
+    st.reloadTimer = dur;
     st.inspectTimer = 0;
     st.boltTimer = 0;
     st.zoomIndex = 0;

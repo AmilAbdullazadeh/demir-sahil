@@ -351,53 +351,67 @@ export class SoundEngine {
     this.scheduleClick(t + 0.48, 1180, 0.16, 0.045);
   }
 
-  public playReload(weaponId: WeaponId): void {
+  public playReload(weaponId: WeaponId, isEmpty = true): void {
     if (!this.ctx || !this.weaponsGain) return;
     const bus = this.weaponsBusInput ?? this.weaponsGain;
     const t = this.ctx.currentTime;
     if (weaponId === 'qargi') {
-      // 3-phase bullpup reload: mag strip -> firm mag seat CLACK -> palm-slap CHK-CHAK bolt rack
+      // Bullpup reload: mag strip -> firm mag seat CLACK (-> charging-handle rack only when empty)
       this.scheduleClick(t + 0.22, 1320, 0.18, 0.055);
       if (this.noiseBuffer) {
         this.scheduleNoiseBurst(bus, 'bandpass', 1650, 720, 1.4, t + 0.24, 0.09, 0.08, 0.01);
       }
-      this.scheduleToneSweep(bus, 'triangle', 190, 85, t + 1.12, 0.08, 0.18, 0.012);
-      this.scheduleClick(t + 1.12, 920, 0.24, 0.068);
-      if (this.noiseBuffer) {
-        this.scheduleNoiseBurst(bus, 'bandpass', 2400, 1180, 1.6, t + 1.72, 0.11, 0.14, 0.008);
+      this.scheduleToneSweep(bus, 'triangle', 190, 85, t + 1.18, 0.08, 0.18, 0.012);
+      this.scheduleClick(t + 1.18, 920, 0.24, 0.068);
+      if (isEmpty) {
+        if (this.noiseBuffer) {
+          this.scheduleNoiseBurst(bus, 'bandpass', 2400, 1180, 1.6, t + 2.02, 0.11, 0.14, 0.008);
+        }
+        this.scheduleClick(t + 2.05, 1680, 0.25, 0.05);
+        this.scheduleClick(t + 2.22, 2240, 0.22, 0.042);
       }
-      this.scheduleClick(t + 1.74, 1680, 0.25, 0.05);
-      this.scheduleClick(t + 1.88, 2240, 0.22, 0.042);
       return;
     }
     if (weaponId === 'burulgan') {
-      // Crisp, fast SMG stick-mag reload cadence + bolt slap
+      // Crisp SMG stick-mag reload cadence (-> snappy left-side bolt-catch slap when empty)
       this.scheduleClick(t + 0.14, 1520, 0.18, 0.048);
       if (this.noiseBuffer) {
         this.scheduleNoiseBurst(bus, 'bandpass', 2100, 920, 1.4, t + 0.16, 0.07, 0.065, 0.01);
       }
-      this.scheduleToneSweep(bus, 'triangle', 220, 105, t + 0.84, 0.065, 0.15, 0.01);
-      this.scheduleClick(t + 0.84, 1060, 0.22, 0.06);
-      this.scheduleClick(t + 1.38, 1840, 0.23, 0.048);
-      this.scheduleClick(t + 1.49, 2380, 0.2, 0.036);
+      this.scheduleToneSweep(bus, 'triangle', 220, 105, t + 0.92, 0.065, 0.15, 0.01);
+      this.scheduleClick(t + 0.92, 1060, 0.22, 0.06);
+      if (isEmpty) {
+        this.scheduleClick(t + 1.65, 1880, 0.25, 0.048);
+        this.scheduleClick(t + 1.76, 2420, 0.22, 0.036);
+      }
       return;
     }
-    const isSniper = weaponId === 'leylek';
-    const isPistol = weaponId === 'caxmaq';
-    this.scheduleClick(t + 0.15, isPistol ? 1640 : 1080, 0.2, 0.055);
-    this.scheduleToneSweep(
-      bus,
-      'triangle',
-      isSniper ? 145 : isPistol ? 250 : 190,
-      isSniper ? 58 : 95,
-      t + (isSniper ? 1.45 : isPistol ? 0.72 : 1.05),
-      0.09,
-      0.16,
-      0.012,
-    );
-    this.scheduleClick(t + (isSniper ? 1.45 : isPistol ? 0.72 : 1.05), 880, 0.24, 0.064);
-    this.scheduleClick(t + (isSniper ? 2.55 : isPistol ? 1.18 : 1.85), 1480, 0.22, 0.055);
-    this.scheduleClick(t + (isSniper ? 2.74 : isPistol ? 1.29 : 1.98), 2120, 0.2, 0.042);
+    if (weaponId === 'leylek') {
+      if (isEmpty) {
+        // Real bolt-action empty reload: bolt open -> mag out -> heavy mag seat -> bolt close & lock
+        this.scheduleClick(t + 0.18, 1180, 0.22, 0.052);
+        this.scheduleClick(t + 0.34, 920, 0.19, 0.058);
+        this.scheduleClick(t + 0.95, 1080, 0.2, 0.055);
+        this.scheduleToneSweep(bus, 'triangle', 145, 58, t + 2.15, 0.1, 0.18, 0.014);
+        this.scheduleClick(t + 2.15, 840, 0.26, 0.07);
+        this.scheduleClick(t + 3.15, 1280, 0.24, 0.055);
+        this.scheduleClick(t + 3.38, 1840, 0.24, 0.045);
+      } else {
+        // Tactical bolt-closed mag swap
+        this.scheduleClick(t + 0.22, 1080, 0.2, 0.055);
+        this.scheduleToneSweep(bus, 'triangle', 145, 58, t + 1.65, 0.1, 0.18, 0.014);
+        this.scheduleClick(t + 1.65, 840, 0.26, 0.07);
+      }
+      return;
+    }
+    // ÇAXMAQ (Glock-18): mag drop -> mag seat (-> slide release slam only when empty)
+    this.scheduleClick(t + 0.15, 1640, 0.2, 0.05);
+    this.scheduleToneSweep(bus, 'triangle', 250, 95, t + 0.78, 0.08, 0.16, 0.012);
+    this.scheduleClick(t + 0.78, 920, 0.24, 0.06);
+    if (isEmpty) {
+      this.scheduleClick(t + 1.38, 1680, 0.26, 0.05);
+      this.scheduleClick(t + 1.48, 2240, 0.22, 0.04);
+    }
   }
 
   public playWeaponDraw(weaponId: WeaponId): void {

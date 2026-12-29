@@ -505,3 +505,83 @@ describe('Kukri LMB/RMB, Leylek Q-Q & Mobility', () => {
     expect(WEAPONS.qargi.moveSpeedMultiplier).toBeGreaterThan(WEAPONS.leylek.moveSpeedMultiplier);
   });
 });
+
+describe('Tactical vs Empty Reloads & Slide Lock-Back', () => {
+  it('uses longer emptyReloadTime when magazine is 0 and tracks isReloadEmpty()', () => {
+    const ws = new WeaponSystem();
+    ws.resetForRespawn('qargi', true);
+    const st = ws.getActiveState();
+
+    // Tactical reload (ammo > 0) uses base reloadTime (2.4s)
+    st.magAmmo = 10;
+    ws.update(baseInput({ reloadPressed: true }));
+    expect(ws.isReloadEmpty()).toBe(false);
+    expect(ws.getActiveReloadDuration()).toBeCloseTo(WEAPONS.qargi.reloadTime, 4);
+    advance(ws, WEAPONS.qargi.reloadTime + 0.05);
+    expect(ws.getAnimState()).toBe('idle');
+    expect(ws.isReloadEmpty()).toBe(false);
+
+    // Empty reload (ammo === 0) uses emptyReloadTime (2.75s)
+    st.magAmmo = 0;
+    ws.update(baseInput({ reloadPressed: true }));
+    expect(ws.isReloadEmpty()).toBe(true);
+    expect(ws.getActiveReloadDuration()).toBeCloseTo(WEAPONS.qargi.emptyReloadTime!, 4);
+    advance(ws, WEAPONS.qargi.reloadTime + 0.05);
+    expect(ws.getAnimState()).toBe('reload');
+    advance(ws, 0.45);
+    expect(ws.getAnimState()).toBe('idle');
+    expect(ws.isReloadEmpty()).toBe(false);
+    expect(st.magAmmo).toBe(WEAPONS.qargi.magSize);
+  });
+
+  it('locks CAXMAQ slide back on empty and releases it late in empty reload', () => {
+    const ws = new WeaponSystem();
+    ws.switchTo('caxmaq');
+    advance(ws, WEAPONS.caxmaq.drawTime + 0.05);
+    const st = ws.getActiveState();
+
+    expect(ws.isSlideLockedBack('caxmaq')).toBe(false);
+    st.magAmmo = 1;
+    ws.update(baseInput({ firePressed: true }));
+    expect(st.magAmmo).toBe(0);
+    expect(ws.isSlideLockedBack('caxmaq')).toBe(true);
+
+    ws.update(baseInput({ reloadPressed: true }));
+    expect(ws.isReloadEmpty()).toBe(true);
+    expect(ws.isSlideLockedBack('caxmaq')).toBe(true);
+
+    // Advances past 78% of emptyReloadTime (1.85s * 0.85 = 1.57s) -> slide releases forward
+    advance(ws, WEAPONS.caxmaq.emptyReloadTime! * 0.85);
+    expect(ws.isSlideLockedBack('caxmaq')).toBe(false);
+    expect(ws.getAnimState()).toBe('reload');
+
+    advance(ws, 0.4);
+    expect(ws.getAnimState()).toBe('idle');
+    expect(st.magAmmo).toBe(WEAPONS.caxmaq.magSize);
+    expect(ws.isSlideLockedBack('caxmaq')).toBe(false);
+  });
+
+  it('applies distinct empty reload durations for LEYLEK and BURULGAN', () => {
+    const ws = new WeaponSystem();
+    ws.resetForRespawn('leylek', true);
+    ws.getActiveState().magAmmo = 0;
+    ws.update(baseInput({ reloadPressed: true }));
+    expect(ws.isReloadEmpty()).toBe(true);
+    expect(ws.getActiveReloadDuration()).toBeCloseTo(WEAPONS.leylek.emptyReloadTime!, 4);
+    advance(ws, WEAPONS.leylek.reloadTime + 0.1);
+    expect(ws.getAnimState()).toBe('reload');
+    advance(ws, 0.6);
+    expect(ws.getAnimState()).toBe('idle');
+
+    ws.switchTo('burulgan');
+    advance(ws, WEAPONS.burulgan.drawTime + 0.05);
+    ws.getActiveState().magAmmo = 0;
+    expect(ws.isSlideLockedBack('burulgan')).toBe(true);
+    ws.update(baseInput({ reloadPressed: true }));
+    expect(ws.isReloadEmpty()).toBe(true);
+    expect(ws.getActiveReloadDuration()).toBeCloseTo(WEAPONS.burulgan.emptyReloadTime!, 4);
+    advance(ws, WEAPONS.burulgan.emptyReloadTime! + 0.05);
+    expect(ws.isSlideLockedBack('burulgan')).toBe(false);
+    expect(ws.getActiveState().magAmmo).toBe(WEAPONS.burulgan.magSize);
+  });
+});

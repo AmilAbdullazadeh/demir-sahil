@@ -21,6 +21,13 @@ export interface LoadedWeaponAsset {
   dispose: () => void;
 }
 
+export interface LoadedFpsHands {
+  rightHand: THREE.Object3D;
+  leftHand: THREE.Object3D;
+  leftHandOpen: THREE.Object3D;
+  dispose: () => void;
+}
+
 interface WeaponPBRMaps {
   gunmetalAlbedo: THREE.Texture;
   gunmetalNormal: THREE.Texture;
@@ -181,7 +188,62 @@ export class WeaponAssetLoader {
   private maps: WeaponPBRMaps | null = null;
   private readonly glbBufferCache = new Map<WeaponId, Promise<ArrayBuffer>>();
   private readonly loadedAssets = new Set<LoadedWeaponAsset>();
+  private loadedHands: LoadedFpsHands | null = null;
   private disposed = false;
+
+  public async loadFpsHands(): Promise<LoadedFpsHands | null> {
+    if (this.disposed) return null;
+    if (this.loadedHands) return this.loadedHands;
+    try {
+      const gltf = await this.gltfLoader.loadAsync(`${MODEL_BASE}/fps_hands.glb`);
+      if (this.disposed) return null;
+
+      const rightHand = findNamedObject(gltf.scene, 'FPS_Hand_Right');
+      const leftHand = findNamedObject(gltf.scene, 'FPS_Hand_Left');
+      const leftHandOpen = findNamedObject(gltf.scene, 'FPS_Hand_Left_Open');
+      if (!rightHand || !leftHand || !leftHandOpen) return null;
+
+      const geos = new Set<THREE.BufferGeometry>();
+      const mats = new Set<THREE.Material>();
+      const texs = new Set<THREE.Texture>();
+      gltf.scene.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        geos.add(obj.geometry);
+        obj.frustumCulled = false;
+        const mList = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mList) {
+          mats.add(m);
+          if (m instanceof THREE.MeshStandardMaterial) {
+            m.transparent = false;
+            m.opacity = 1.0;
+            m.depthWrite = true;
+            m.side = THREE.DoubleSide;
+            m.envMapIntensity = 1.45;
+            m.roughness = Math.min(m.roughness, 0.78);
+            for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap, m.aoMap]) {
+              if (t) texs.add(t);
+            }
+            m.needsUpdate = true;
+          }
+        }
+      });
+
+      const handle: LoadedFpsHands = {
+        rightHand,
+        leftHand,
+        leftHandOpen,
+        dispose: () => {
+          for (const g of geos) g.dispose();
+          for (const m of mats) m.dispose();
+          for (const t of texs) t.dispose();
+        },
+      };
+      this.loadedHands = handle;
+      return handle;
+    } catch {
+      return null;
+    }
+  }
 
   private loadGlbBuffer(id: WeaponId): Promise<ArrayBuffer> {
     const cached = this.glbBufferCache.get(id);
@@ -710,6 +772,10 @@ export class WeaponAssetLoader {
     }
     this.loadedAssets.clear();
     this.glbBufferCache.clear();
+    if (this.loadedHands) {
+      this.loadedHands.dispose();
+      this.loadedHands = null;
+    }
     if (this.maps) {
       this.maps.gunmetalAlbedo.dispose();
       this.maps.gunmetalNormal.dispose();

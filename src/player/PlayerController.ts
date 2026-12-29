@@ -294,6 +294,14 @@ export class PlayerController {
     return this.pitch;
   }
 
+  public getStrafeTiltRad(): number {
+    return this.strafeTiltRad;
+  }
+
+  public getLandDipOffset(): number {
+    return this.landDipOffset;
+  }
+
   public respawn(
     feetPos: readonly [number, number, number],
     lookAt: readonly [number, number, number],

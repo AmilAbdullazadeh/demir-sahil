@@ -1188,7 +1188,7 @@ export class Game {
       grounded: true,
     });
     if (action === 'reload' && prevReloadTimer <= 0 && this.weapons.getActiveState().reloadTimer > 0) {
-      this.sound.playReload(this.weapons.getActiveId());
+      this.sound.playReload(this.weapons.getActiveId(), this.weapons.isReloadEmpty());
     }
   }
 
@@ -1818,6 +1818,14 @@ export class Game {
           hideForScope,
           this.player.getHorizontalSpeed(),
           this.player.isGrounded(),
+          {
+            isReloadEmpty: this.weapons.isReloadEmpty(),
+            isSlideLocked: this.weapons.isSlideLockedBack(),
+            isCrouching: this.player.isCrouching(),
+            isSilent: this.player.isSilentWalking(),
+            strafeTiltRad: this.player.getStrafeTiltRad(),
+            landDipOffset: this.player.getLandDipOffset(),
+          },
         );
         if (
           this.weapons.getActiveId() === 'qargi' &&
@@ -2013,7 +2021,7 @@ export class Game {
 
     const stAfter = this.weapons.getActiveState();
     if (prevReloadTimer <= 0 && stAfter.reloadTimer > 0) {
-      this.sound.playReload(this.weapons.getActiveId());
+      this.sound.playReload(this.weapons.getActiveId(), this.weapons.isReloadEmpty());
     } else if (firePressed && !shot && prevMag === 0 && this.weapons.getActiveConfig().fireMode !== 'melee') {
       this.sound.playEmptyClick();
     }
@@ -2587,7 +2595,7 @@ export class Game {
     const wCfg = this.weapons.getActiveConfig();
     const wSt = this.weapons.getActiveState();
     const effectiveMagSize = this.weapons.getEffectiveMagSize();
-    const effectiveReloadTime = this.weapons.getEffectiveReloadTime();
+    const effectiveReloadTime = this.weapons.getActiveReloadDuration();
     const burulganDual = this.weapons.isBurulganDual();
     const lane = getLaneForPosition(this.player.getFeetPosition().z);
     const pState = this.match.getPlayerState();
