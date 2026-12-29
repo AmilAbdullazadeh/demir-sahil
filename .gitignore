@@ -1,0 +1,8 @@
+node_modules/
+dist/
+exports/
+.vite/
+*.log
+.DS_Store
+.env
+.env.*
