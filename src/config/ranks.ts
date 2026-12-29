@@ -1,7 +1,7 @@
 export const MIN_RANK = 0;
 export const MAX_RANK = 50;
 export const TOTAL_RANKS = MAX_RANK - MIN_RANK + 1; // 51 ranks (0..50)
-export const DEFAULT_STARTING_RANK = 33; // Mayor III
+export const DEFAULT_STARTING_RANK = 0; // Başlanğıc (0 XP)
 
 export const MATCH_XP_BONUS = {
   win: 300,

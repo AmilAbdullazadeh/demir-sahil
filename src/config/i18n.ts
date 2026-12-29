@@ -158,6 +158,8 @@ export const AZ = {
     kills: 'Kill',
     hsRate: 'Headshot',
     stars: 'Ulduz',
+    resetCareer: 'Karyeranı Sıfırla (0 XP)',
+    resetCareerConfirm: 'Təsdiqlə: 0 XP?',
     roomTitle: 'MATÇ OTAĞI · DUZ ZAVODU',
     readyBadge: 'HAZIR',
     loadoutTitle: 'Təchizat',

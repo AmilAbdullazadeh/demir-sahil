@@ -59,8 +59,10 @@ import {
 } from '../config/ranks';
 import {
   computeChannelGain,
+  hydratePersistentProfile,
   loadProfile,
   loadSettings,
+  resetCareerProfile,
   saveProfile,
   saveSettings,
   type PlayerProfile,
@@ -225,6 +227,30 @@ export class Game {
   constructor(private readonly container: HTMLElement) {
     this.settings = loadSettings();
     this.profile = loadProfile();
+    void hydratePersistentProfile().then((synced) => {
+      if (!synced || this.disposed) return;
+      this.profile = synced;
+      const rankNum = getRankProgress(this.profile.totalXp).rankNumber;
+      const gear = resolveEquippedHeadgear(this.profile.selectedHeadgearId, rankNum);
+      const skin = getSkinById(this.profile.selectedSkinId);
+      this.match.setPlayerRank(rankNum);
+      this.match.setPlayerHeadgear(gear);
+      this.viewmodel?.applySkin(skin);
+      this.viewmodel?.setGrenadeVariant(this.getSelectedGrenadeId());
+      this.lobbyHero?.setCharacter(this.getSelectedCharacterId());
+      this.lobbyHero?.setHeadgear(gear.id);
+      this.lobbyHero?.setGrenadeVariant(this.getSelectedGrenadeId());
+      this.lobbyHero?.setSkin(skin);
+      this.heroShowcase?.setCharacter(this.getSelectedCharacterId());
+      this.heroShowcase?.setHeadgear(gear.id);
+      this.heroShowcase?.setGrenadeVariant(this.getSelectedGrenadeId());
+      this.heroShowcase?.setSkin(skin);
+      this.playerAvatar?.setCharacter(this.getSelectedCharacterId());
+      this.playerAvatar?.setHeadgear(gear.id);
+      this.playerAvatar?.setGrenadeVariant(this.getSelectedGrenadeId());
+      this.playerAvatar?.setSkin(skin);
+      this.hud.refreshProfileUi(this.profile);
+    });
     this.currentFov = this.settings.fov;
 
     this.renderer = new THREE.WebGLRenderer({
@@ -413,6 +439,23 @@ export class Game {
         onCharacterSelect: (id) => {
           this.sound.unlock(this.settings);
           this.selectCharacter(id);
+        },
+        onResetCareer: () => {
+          this.sound.unlock(this.settings);
+          this.profile = resetCareerProfile(this.profile);
+          const rankNum = getRankProgress(this.profile.totalXp).rankNumber;
+          const gear = resolveEquippedHeadgear(this.profile.selectedHeadgearId, rankNum);
+          const skin = getSkinById(this.profile.selectedSkinId);
+          this.match.setPlayerRank(rankNum);
+          this.match.setPlayerHeadgear(gear);
+          this.viewmodel?.applySkin(skin);
+          this.heroShowcase?.setSkin(skin);
+          this.heroShowcase?.setHeadgear(gear.id);
+          this.lobbyHero?.setSkin(skin);
+          this.lobbyHero?.setHeadgear(gear.id);
+          this.playerAvatar?.setSkin(skin);
+          this.playerAvatar?.setHeadgear(gear.id);
+          this.hud.refreshProfileUi(this.profile);
         },
         onCycleCameraMode: () => {
           this.cycleCameraMode();
@@ -639,6 +682,68 @@ export class Game {
             if (d > 2.2 && d < 24) {
               this.sound.playBulletWhiz(pos);
               this.whizCooldownTimer = 0.14;
+            }
+          }
+        },
+        onBotThrowGrenade: (origin, dir, bot) => {
+          if (!this.grenades || this.poliqonActive) return;
+          this.sound.playWeaponFire('qumbara', origin);
+          this.grenades.throwGrenade(
+            origin,
+            dir,
+            bot.id,
+            bot.name,
+            bot.team,
+            bot.grenadeVariant,
+          );
+        },
+        onBotMelee: (attacker, targetId, damage) => {
+          if (this.poliqonActive || !this.botManager) return;
+          this.sound.playKukriSlash(false);
+          if (targetId === PLAYER_ID) {
+            const res = this.match.applyPlayerDamage(
+              damage,
+              attacker.id,
+              attacker.name,
+              attacker.team,
+              'qarmaq',
+              false,
+            );
+            if (res.applied) {
+              this.player?.addDamageFlinch(0.75, Math.random() < 0.5 ? -1 : 1, this.settings.reduceShake);
+              this.sound.playPlayerWound(true);
+              this.hud.triggerDamageFlash(0.75);
+            }
+            if (res.died) {
+              const death = this.killTracker.recordPlayerDeath(attacker.id);
+              this.hud.triggerStarShatter(death.shatteredCount);
+              this.viewmodel?.triggerKillStarShatter();
+            }
+            if (this.match.getPhase() === 'ended') {
+              this.triggerMatchEndSequence();
+            }
+          } else {
+            const res = this.botManager.applyDamageToBot(
+              targetId,
+              damage,
+              'body',
+              attacker.root.position,
+              attacker.team,
+            );
+            if (res.killed) {
+              this.match.recordKill(
+                attacker.id,
+                attacker.name,
+                attacker.team,
+                targetId,
+                res.botName,
+                res.botTeam,
+                'qarmaq',
+                false,
+              );
+              if (this.match.getPhase() === 'ended') {
+                this.triggerMatchEndSequence();
+              }
             }
           }
         },
@@ -1404,9 +1509,11 @@ export class Game {
       performance.now(),
     );
 
-    this.profile.totalKills += 1;
-    if (headshot) this.profile.totalHeadshots += 1;
-    this.profile.totalStars += kRes.addedStars.length;
+    if (!this.poliqonActive) {
+      this.profile.totalKills += 1;
+      if (headshot) this.profile.totalHeadshots += 1;
+      this.profile.totalStars += kRes.addedStars.length;
+    }
 
     const kState = this.killTracker.getState();
     this.hud.updateStarRow(
@@ -1704,6 +1811,7 @@ export class Game {
             this.player.getHorizontalSpeed(),
             this.player.isCrouching(),
             frameDt,
+            !this.player.isGrounded(),
           );
           this.playerAvatar.update(frameDt);
 
@@ -2386,33 +2494,45 @@ export class Game {
     }
 
     if (!this.poliqonActive && this.match.getPlayerState().alive) {
-      const selfDmg = this.grenades.computeDamageAt(
+      const blastDmg = this.grenades.computeDamageAt(
         position,
         this.player.getFeetPosition(),
         DUZ_ZAVODU_MAP.blocks,
       );
-      if (selfDmg > 0) {
-        const res = this.match.applyPlayerDamage(
-          Math.round(selfDmg * 0.5),
-          ownerId,
-          ownerName,
-          ownerTeam,
-          'qumbara',
-          false,
-        );
-        if (res.applied) {
-          const selfDmgApplied = res.appliedDamage ?? Math.round(selfDmg * 0.5);
-          this.player?.addDamageFlinch(selfDmgApplied / 40, Math.random() < 0.5 ? -1 : 1, this.settings.reduceShake);
-          this.sound.playPlayerWound(selfDmgApplied >= 30);
-          this.hud.triggerDamageFlash(Math.min(1, selfDmgApplied / 36));
-        }
-        if (res.died) {
-          const death = this.killTracker.recordPlayerDeath(ownerId);
-          this.hud.triggerStarShatter(death.shatteredCount);
-          this.viewmodel?.triggerKillStarShatter();
-        }
-        if (this.match.getPhase() === 'ended') {
-          this.triggerMatchEndSequence();
+      if (blastDmg > 0) {
+        const isSelfOrFriendly = ownerTeam === 'alpha';
+        if (effect === 'flash') {
+          if (!isSelfOrFriendly && !this.settings.reduceFlash) {
+            this.hud.triggerDamageFlash(0.95);
+          }
+        } else {
+          const appliedRaw = isSelfOrFriendly ? Math.round(blastDmg * 0.5) : blastDmg;
+          const res = this.match.applyPlayerDamage(
+            appliedRaw,
+            ownerId,
+            ownerName,
+            ownerTeam,
+            'qumbara',
+            false,
+          );
+          if (res.applied) {
+            const selfDmgApplied = res.appliedDamage ?? appliedRaw;
+            this.player?.addDamageFlinch(
+              selfDmgApplied / 40,
+              Math.random() < 0.5 ? -1 : 1,
+              this.settings.reduceShake,
+            );
+            this.sound.playPlayerWound(selfDmgApplied >= 30);
+            this.hud.triggerDamageFlash(Math.min(1, selfDmgApplied / 36));
+          }
+          if (res.died) {
+            const death = this.killTracker.recordPlayerDeath(ownerId);
+            this.hud.triggerStarShatter(death.shatteredCount);
+            this.viewmodel?.triggerKillStarShatter();
+          }
+          if (this.match.getPhase() === 'ended') {
+            this.triggerMatchEndSequence();
+          }
         }
       }
     }

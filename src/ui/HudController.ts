@@ -173,6 +173,7 @@ export interface HudCallbacks {
   onSkinSelect: (skinId: string) => void;
   onHeadgearSelect?: (id: HeadgearId) => void;
   onCharacterSelect?: (id: CharacterId) => void;
+  onResetCareer?: () => void;
   onCycleCameraMode?: () => void;
   onShowcaseModeChange?: (mode: 'character' | 'weapon') => void;
   onProfileIdentityChange: (callsign: string, squadTag: string) => void;
@@ -565,6 +566,8 @@ export class HudController {
   private settings: UserSettings;
   private setup: MatchSetupOptions;
   private profile: PlayerProfile;
+  private resetCareerArmed = false;
+  private resetCareerTimer: number | null = null;
   private lastFeedSignature = '';
   private renderedStarIds = '';
   private countUpRaf = 0;
@@ -958,7 +961,12 @@ export class HudController {
         ? Math.round((profile.totalHeadshots / profile.totalKills) * 100)
         : 0;
     this.lobbyCareerEl.innerHTML = `
-      <h2>${AZ.lobby.careerStats}</h2>
+      <div class="ds-career-head" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+        <h2 style="margin:0;">${AZ.lobby.careerStats}</h2>
+        <button type="button" class="ds-mini-btn ds-career-reset-btn" style="background:${this.resetCareerArmed ? 'rgba(217,48,37,0.22)' : 'rgba(18,28,36,0.92)'};border:1px solid ${this.resetCareerArmed ? '#ff5e47' : 'rgba(255,255,255,0.24)'};border-radius:5px;color:${this.resetCareerArmed ? '#ff9485' : '#e6edf2'};cursor:pointer;font-size:10px;font-weight:600;padding:4px 8px;">
+          ${this.resetCareerArmed ? AZ.lobby.resetCareerConfirm : AZ.lobby.resetCareer}
+        </button>
+      </div>
       <div class="ds-career-grid">
         <div><span>${AZ.lobby.kills}</span><strong>${profile.totalKills}</strong></div>
         <div><span>${AZ.lobby.hsRate}</span><strong>${hsRate}%</strong></div>
@@ -966,6 +974,26 @@ export class HudController {
         <div><span>${AZ.lobby.wins}/${AZ.lobby.matches}</span><strong>${profile.matchesWon}/${profile.matchesPlayed}</strong></div>
       </div>
     `;
+    const resetBtn = this.lobbyCareerEl.querySelector<HTMLButtonElement>('.ds-career-reset-btn');
+    resetBtn?.addEventListener('click', () => {
+      if (!this.resetCareerArmed) {
+        this.resetCareerArmed = true;
+        if (this.resetCareerTimer !== null) window.clearTimeout(this.resetCareerTimer);
+        this.resetCareerTimer = window.setTimeout(() => {
+          this.resetCareerArmed = false;
+          this.resetCareerTimer = null;
+          this.refreshProfileUi(this.profile);
+        }, 4000);
+        this.refreshProfileUi(this.profile);
+        return;
+      }
+      this.resetCareerArmed = false;
+      if (this.resetCareerTimer !== null) {
+        window.clearTimeout(this.resetCareerTimer);
+        this.resetCareerTimer = null;
+      }
+      this.callbacks.onResetCareer?.();
+    });
 
     const selectedChar: CharacterId = isCharacterId(profile.selectedCharacterId)
       ? profile.selectedCharacterId

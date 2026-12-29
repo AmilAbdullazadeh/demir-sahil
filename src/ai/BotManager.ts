@@ -3,6 +3,7 @@ import type { MiniMapEntity } from '../combat/CombatTypes';
 import { PLAYER_ID } from '../combat/MatchManager';
 import { selectSafeSpawnPoint, type SpawnActorSnapshot } from '../combat/SpawnSelector';
 import { CHARACTER_ORDER, type CharacterId } from '../config/characters';
+import { getHeadgearById } from '../config/headgear';
 import type { MapDefinition, TeamId, Vec3Tuple } from '../config/map';
 import {
   BOT_CONFIG,
@@ -53,6 +54,8 @@ export interface BotManagerCallbacks {
   onBotKilled: (ev: BotKillEvent) => void;
   onBotRespawnState: (botId: string, alive: boolean) => void;
   onBotFired?: (worldPos: THREE.Vector3, weaponId: WeaponId) => void;
+  onBotThrowGrenade?: (origin: THREE.Vector3, direction: THREE.Vector3, bot: BotEntity) => void;
+  onBotMelee?: (attacker: BotEntity, targetId: string, damage: number) => void;
 }
 
 export interface BotDamageResult {
@@ -138,7 +141,10 @@ export class BotManager {
         const id = `bot-${team}-${i + 1}`;
         const name = names[i % names.length];
         const charId = cycle[i % cycle.length];
-        const bot = new BotEntity(id, name, team, role, this.assets, charId);
+        const primaryWeapon: WeaponId =
+          role === 'sniper' ? 'leylek' : i % 2 === 0 ? 'burulgan' : 'qargi';
+        const headgear = role === 'sniper' || i === 1 ? 'red_beret' : 'helmet';
+        const bot = new BotEntity(id, name, team, role, this.assets, charId, primaryWeapon, headgear);
         this.bots.push(bot);
         this.botMap.set(id, bot);
         this.hitMeshes.push(...bot.hitMeshes);
@@ -255,8 +261,19 @@ export class BotManager {
       };
     }
 
+    // Apply tactical headgear headshot mitigation (matching player Kaska / Beret mechanics!)
+    let finalDamage = damage;
+    if (zone === 'head') {
+      const gear = getHeadgearById(bot.headgearId);
+      finalDamage = Math.max(1, Math.round(finalDamage * gear.headshotDamageMultiplier));
+      if (bot.headgearCharges > 0) {
+        bot.headgearCharges -= 1;
+        finalDamage = Math.max(1, Math.round(finalDamage * gear.headshotBlockFactor));
+      }
+    }
+
     bot.headMesh.getWorldPosition(headWorldPos);
-    bot.hp = Math.max(0, bot.hp - damage);
+    bot.hp = Math.max(0, bot.hp - finalDamage);
     bot.hitFlashTimer = 0.14;
     bot.minimapRevealTimer = BOT_CONFIG.minimapRevealDuration;
 
@@ -267,7 +284,10 @@ export class BotManager {
       bot.yaw = Math.atan2(dx, dz);
       bot.lastSeenPos = attackerPos.clone();
       bot.lastSeenTimer = BOT_CONFIG.lastSeenDuration;
-      if (bot.hp < MATCH_CONFIG.botMaxHp * BOT_CONFIG.coverSeekHpRatio && bot.state !== 'reload_hide') {
+      if (Math.random() < 0.22) {
+        bot.triggerJump();
+      }
+      if (bot.hp < bot.maxHp * BOT_CONFIG.coverSeekHpRatio && bot.state !== 'reload_hide') {
         bot.state = 'seek_cover';
         this.moveBotToCover(bot, attackerPos);
       } else if (bot.state === 'patrol') {
@@ -326,12 +346,39 @@ export class BotManager {
         if (bot.reloadTimer <= 0) {
           bot.reloadTimer = 0;
           bot.magAmmo = WEAPONS[bot.weaponId].magSize;
+          if (bot.weaponId === bot.primaryWeaponId) {
+            bot.primaryMagAmmo = bot.magAmmo;
+          } else if (bot.weaponId === 'caxmaq') {
+            bot.pistolMagAmmo = bot.magAmmo;
+          }
           bot.state = bot.currentEnemyId ? 'engage' : 'patrol';
         }
+      }
+      if (bot.crouchTimer > 0) {
+        bot.crouchTimer = Math.max(0, bot.crouchTimer - dt);
+        if (bot.crouchTimer <= 0 && bot.state !== 'reload_hide') {
+          bot.isCrouching = false;
+        }
+      }
+      // Return from temporary grenade weapon back to primary cleanly
+      if (
+        bot.weaponId === 'qumbara' &&
+        bot.throwAnimTimer <= 0 &&
+        bot.reloadTimer <= 0
+      ) {
+        bot.setActiveWeapon(bot.primaryWeaponId);
       }
 
       // Vision check against opposing living combatants
       const visibleTarget = this.findVisibleEnemy(bot, player, diff);
+
+      if (
+        bot.weaponId === 'qarmaq' &&
+        bot.meleeAnimTimer <= 0 &&
+        (!visibleTarget || bot.root.position.distanceTo(visibleTarget.position) > 3.2)
+      ) {
+        bot.setActiveWeapon(bot.primaryWeaponId);
+      }
 
       if (visibleTarget) {
         if (bot.team === 'bravo') {
@@ -350,7 +397,7 @@ export class BotManager {
         if (bot.reloadTimer > 0) {
           bot.state = 'reload_hide';
         } else if (
-          bot.hp < MATCH_CONFIG.botMaxHp * BOT_CONFIG.coverSeekHpRatio &&
+          bot.hp < bot.maxHp * BOT_CONFIG.coverSeekHpRatio &&
           bot.state !== 'seek_cover'
         ) {
           bot.state = 'seek_cover';
@@ -375,10 +422,16 @@ export class BotManager {
 
       // Execute current AI state movement & combat
       let movedSpeed = 0;
-      const moveSpeed =
+      const outOfCombat =
+        bot.state === 'patrol' || bot.state === 'seek_cover' || bot.state === 'investigate';
+      bot.isSprinting = outOfCombat && !bot.isCrouching && bot.jumpY <= 0.02;
+      const baseSpeed =
         BOT_CONFIG.moveSpeed *
         diff.speedScale *
+        (bot.isSprinting ? 1.18 : 1.0) *
+        (bot.isCrouching ? 0.68 : 1.0) *
         (bot.role === 'sniper' && bot.state === 'engage' ? 0.55 : 1.0);
+      const moveSpeed = baseSpeed;
 
       if (bot.state === 'engage' && visibleTarget) {
         // Turn toward visible enemy
@@ -388,13 +441,29 @@ export class BotManager {
         );
         bot.yaw = lerpAngle(bot.yaw, desiredYaw, Math.min(1, dt * 10));
 
+        // Tactical crouching at medium/long range for tighter accuracy
+        const dist = bot.root.position.distanceTo(visibleTarget.position);
+        if (dist > 18 && !bot.isCrouching && bot.crouchTimer <= 0 && Math.random() < dt * 0.45) {
+          bot.isCrouching = true;
+          bot.crouchTimer = 1.6 + Math.random() * 1.4;
+        }
+        // Occasional tactical hop/jump-peek while advancing or strafing
+        if (
+          dist > 6 &&
+          dist < 28 &&
+          bot.role === 'assault' &&
+          bot.jumpCooldown <= 0 &&
+          Math.random() < dt * 0.14
+        ) {
+          bot.triggerJump();
+        }
+
         // Subtle combat strafe so bots don't stand completely frozen
         bot.strafeTimer -= dt;
         if (bot.strafeTimer <= 0) {
           bot.strafeTimer = this.randRange(BOT_CONFIG.strafeIntervalMin, BOT_CONFIG.strafeIntervalMax);
           bot.strafeDir = Math.random() < 0.5 ? -1 : 1;
         }
-        const dist = bot.root.position.distanceTo(visibleTarget.position);
         if (dist > 6 && dist < 34 && bot.role === 'assault') {
           const sx = Math.cos(bot.yaw) * bot.strafeDir * moveSpeed * 0.45 * dt;
           const sz = -Math.sin(bot.yaw) * bot.strafeDir * moveSpeed * 0.45 * dt;
@@ -410,18 +479,48 @@ export class BotManager {
           }
         }
 
-        // Handle reaction timer & burst firing
-        if (bot.reactionTimer > 0) {
+        // Point-blank melee slash with QARMAQ (Kukri)
+        if (dist < 2.3 && bot.fireCooldown <= 0 && bot.meleeAnimTimer <= 0) {
+          bot.setActiveWeapon('qarmaq');
+          bot.meleeAnimTimer = bot.meleeAnimDuration;
+          bot.fireCooldown = 0.65;
+          this.callbacks.onBotMelee?.(bot, visibleTarget.id, WEAPONS.qarmaq.damage);
+        } else if (
+          // Tactical grenade throw (QUMBARA) at mid-range
+          dist >= 9 &&
+          dist <= 22 &&
+          bot.grenadesRemaining > 0 &&
+          bot.grenadeCooldown <= 0 &&
+          bot.throwAnimTimer <= 0 &&
+          this.callbacks.onBotThrowGrenade &&
+          Math.random() < dt * 0.22
+        ) {
+          bot.grenadesRemaining -= 1;
+          bot.grenadeCooldown = 8.0;
+          bot.setActiveWeapon('qumbara');
+          bot.throwAnimTimer = bot.throwAnimDuration;
+          bot.fireCooldown = 0.75;
+          const origin = bot.getEyePosition(new THREE.Vector3());
+          const dir = visibleTarget.eyePos.clone().sub(origin).normalize();
+          dir.y += 0.14;
+          dir.normalize();
+          this.callbacks.onBotThrowGrenade(origin, dir, bot);
+        } else if (bot.reactionTimer > 0) {
           bot.reactionTimer -= dt;
-        } else if (bot.reloadTimer <= 0) {
+        } else if (bot.reloadTimer <= 0 && bot.throwAnimTimer <= 0 && bot.meleeAnimTimer <= 0) {
           this.tryBotFire(bot, visibleTarget, diff, dt);
         }
       } else if (bot.state === 'seek_cover' || bot.state === 'reload_hide') {
         movedSpeed = this.followPath(bot, moveSpeed, dt);
+        if (bot.pathIndex >= bot.path.length || bot.state === 'reload_hide') {
+          bot.isCrouching = true;
+          bot.crouchTimer = 1.4;
+        }
         if (bot.reloadTimer <= 0 && bot.magAmmo <= 0) {
           bot.reloadTimer = WEAPONS[bot.weaponId].reloadTime;
         }
         if (bot.pathIndex >= bot.path.length && bot.reloadTimer <= 0) {
+          bot.isCrouching = false;
           bot.state = visibleTarget ? 'engage' : 'patrol';
           if (!visibleTarget) this.assignPatrolDestination(bot);
         }
@@ -429,7 +528,6 @@ export class BotManager {
         movedSpeed = this.followPath(bot, moveSpeed * 0.92, dt);
         bot.investigateTimer -= dt;
         if (bot.pathIndex >= bot.path.length) {
-          // Sweep left/right checking last seen spot
           bot.yaw += Math.sin(nowSec * 2.2) * dt * 1.1;
         }
         if (bot.investigateTimer <= 0) {
@@ -437,8 +535,17 @@ export class BotManager {
           this.assignPatrolDestination(bot);
         }
       } else {
-        // Patrol along NavMesh waypoints
+        // Patrol along NavMesh waypoints (switch back to primary weapon if holding pistol)
+        if (bot.weaponId !== bot.primaryWeaponId && bot.throwAnimTimer <= 0 && bot.meleeAnimTimer <= 0) {
+          bot.setActiveWeapon(bot.primaryWeaponId);
+        }
+        if (bot.weaponId === bot.primaryWeaponId && bot.magAmmo < WEAPONS[bot.primaryWeaponId].magSize * 0.35 && bot.reloadTimer <= 0) {
+          bot.reloadTimer = WEAPONS[bot.primaryWeaponId].reloadTime;
+        }
         movedSpeed = this.followPath(bot, moveSpeed * 0.92, dt);
+        if (bot.jumpCooldown <= 0 && movedSpeed > 3.5 && Math.random() < dt * 0.08) {
+          bot.triggerJump();
+        }
         if (bot.pathIndex >= bot.path.length) {
           this.assignPatrolDestination(bot);
         }
@@ -596,6 +703,13 @@ export class BotManager {
     if (bot.fireCooldown > 0) return;
 
     if (bot.magAmmo <= 0) {
+      const dist = bot.root.position.distanceTo(target.position);
+      // Fast secondary swap to ÇAXMAQ (Glock-18) when enemy is close!
+      if (bot.weaponId === bot.primaryWeaponId && dist < 16 && bot.pistolMagAmmo > 0) {
+        bot.setActiveWeapon('caxmaq');
+        bot.fireCooldown = 0.28;
+        return;
+      }
       bot.reloadTimer = cfg.reloadTime;
       bot.state = 'reload_hide';
       this.moveBotToCover(bot, target.position);

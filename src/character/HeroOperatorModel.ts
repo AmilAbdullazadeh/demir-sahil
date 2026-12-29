@@ -5,6 +5,7 @@ import type { HeadgearId } from '../config/headgear';
 import { getSkinById, type WeaponSkinSpec } from '../config/ranks';
 import type { WeaponId } from '../config/weapons';
 import {
+  applyOperatorCombatPose,
   loadCharacterInstance,
   type ClonedCharacterInstance,
 } from './CharacterAssetCache';
@@ -37,20 +38,20 @@ interface GlbWeaponMountSpec {
 
 // Weapon mount transforms in glbHeroRoot local space (YXZ Euler, +Z forward, meters).
 const GLB_WEAPON_MOUNTS: Record<WeaponId | 'burulgan_dual', GlbWeaponMountSpec> = {
-  qargi: { pos: [-0.02, 1.18, 0.24], rot: [0.16, Math.PI + 1.05, -0.06], scale: 0.92 },
-  leylek: { pos: [-0.04, 1.18, 0.28], rot: [0.18, Math.PI + 1.08, -0.06], scale: 0.78 },
-  burulgan: { pos: [-0.02, 1.18, 0.24], rot: [0.14, Math.PI + 1.02, -0.04], scale: 0.94 },
+  qargi: { pos: [-0.11, 1.23, 0.35], rot: [0.06, Math.PI + 0.14, -0.04], scale: 0.92 },
+  leylek: { pos: [-0.11, 1.25, 0.36], rot: [0.06, Math.PI + 0.14, -0.04], scale: 0.78 },
+  burulgan: { pos: [-0.11, 1.23, 0.35], rot: [0.05, Math.PI + 0.12, -0.03], scale: 0.94 },
   burulgan_dual: {
-    pos: [-0.52, 1.0, 0.14],
-    rot: [0.18, Math.PI - 0.18, -0.06],
+    pos: [-0.23, 1.22, 0.39],
+    rot: [0.04, Math.PI, -0.04],
     scale: 0.86,
-    secondaryPos: [0.48, 1.0, 0.14],
-    secondaryRot: [0.12, Math.PI + 0.18, 0.06],
+    secondaryPos: [0.23, 1.22, 0.39],
+    secondaryRot: [0.04, Math.PI, 0.04],
     secondaryScale: 0.86,
   },
-  caxmaq: { pos: [-0.53, 0.99, 0.1], rot: [-0.22, Math.PI - 0.15, -0.04], scale: 1.0 },
-  qarmaq: { pos: [-0.54, 0.99, 0.11], rot: [0.25, Math.PI + 0.28, -0.15], scale: 0.96 },
-  qumbara: { pos: [-0.54, 1.0, 0.1], rot: [0.12, Math.PI + 0.12, -0.05], scale: 1.05 },
+  caxmaq: { pos: [-0.06, 1.29, 0.41], rot: [0.02, Math.PI, -0.02], scale: 1.0 },
+  qarmaq: { pos: [-0.2, 1.16, 0.35], rot: [0.22, Math.PI + 0.18, -0.15], scale: 0.96 },
+  qumbara: { pos: [-0.25, 1.32, 0.38], rot: [0.1, Math.PI + 0.08, -0.05], scale: 1.05 },
 };
 
 interface CrossSection {
@@ -1297,9 +1298,17 @@ export class HeroOperatorModel {
     }
   }
 
-  public setLocomotion(moveSpeed: number, crouching: boolean, dt: number): void {
+  private locomotionAirborne = false;
+
+  public setLocomotion(
+    moveSpeed: number,
+    crouching: boolean,
+    dt: number,
+    airborne = false,
+  ): void {
     const safeDt = Math.min(Math.max(dt, 0), 0.1);
     this.locomotionSpeed = moveSpeed;
+    this.locomotionAirborne = airborne;
     const targetCrouch = crouching ? 1 : 0;
     this.crouchBlend = THREE.MathUtils.lerp(
       this.crouchBlend,
@@ -2833,19 +2842,53 @@ export class HeroOperatorModel {
       const wOffY = CHARACTERS[this.characterId].weaponHeightOffset;
       const isMoving = this.locomotionSpeed > 0.25;
       const speedNorm = isMoving ? Math.min(1, this.locomotionSpeed / 5.4) : 0;
-      const strideBounce = isMoving ? Math.abs(Math.cos(this.locomotionPhase)) * 0.045 * speedNorm : 0;
-      const strideSway = isMoving ? Math.sin(this.locomotionPhase) * 0.032 * speedNorm : 0;
-      const crouchScale = 1 - this.crouchBlend * 0.26;
-      this.glbHeroRoot.position.y = strideBounce;
-      this.glbHeroRoot.scale.y = (1 + breath * 0.0035) * crouchScale;
-      this.glbHeroRoot.rotation.x = speedNorm * 0.075;
-      this.glbHeroRoot.rotation.y = sway * 0.025;
-      this.glbHeroRoot.rotation.z = strideSway;
-      this.glbWeaponMount.position.set(
-        cfg.pos[0],
-        cfg.pos[1] + wOffY + breath * 0.004,
-        cfg.pos[2] - rShX * 0.04,
-      );
+
+      if (this.glbCharacterInstance?.rig) {
+        const isReload = this.previewAnimKind === 'reload';
+        const reloadP = isReload ? clamp01(this.previewAnimTime / Math.max(0.01, this.previewAnimDuration)) : 0;
+        const recoilKick =
+          this.previewAnimKind === 'fire'
+            ? Math.sin(clamp01(this.previewAnimTime / Math.max(0.01, this.previewAnimDuration)) * Math.PI)
+            : 0;
+        applyOperatorCombatPose(this.glbCharacterInstance.rig, {
+          weaponId: this.weaponId,
+          dualWield: this.weaponId === 'burulgan' && this.burulganDual,
+          moveSpeed: this.locomotionSpeed,
+          isSprinting: this.locomotionSpeed > 4.6,
+          crouchBlend: this.crouchBlend,
+          isAirborne: this.locomotionAirborne,
+          walkPhase: this.locomotionPhase,
+          idlePhase: this.animTime * 1.9,
+          isReloading: isReload,
+          reloadProgress: reloadP,
+          recoilKick,
+          alive: true,
+          showcasePose: this.locomotionSpeed <= 0.25,
+        });
+        const cDrop = this.crouchBlend * 0.34;
+        this.glbHeroRoot.position.y = 0;
+        this.glbHeroRoot.scale.y = 1;
+        this.glbHeroRoot.rotation.set(0, 0, 0);
+        this.glbWeaponMount.position.set(
+          cfg.pos[0],
+          cfg.pos[1] + wOffY - cDrop + breath * 0.004,
+          cfg.pos[2] - rShX * 0.04,
+        );
+      } else {
+        const strideBounce = isMoving ? Math.abs(Math.cos(this.locomotionPhase)) * 0.045 * speedNorm : 0;
+        const strideSway = isMoving ? Math.sin(this.locomotionPhase) * 0.032 * speedNorm : 0;
+        const crouchScale = 1 - this.crouchBlend * 0.26;
+        this.glbHeroRoot.position.y = strideBounce;
+        this.glbHeroRoot.scale.y = (1 + breath * 0.0035) * crouchScale;
+        this.glbHeroRoot.rotation.x = speedNorm * 0.075;
+        this.glbHeroRoot.rotation.y = sway * 0.025;
+        this.glbHeroRoot.rotation.z = strideSway;
+        this.glbWeaponMount.position.set(
+          cfg.pos[0],
+          cfg.pos[1] + wOffY + breath * 0.004,
+          cfg.pos[2] - rShX * 0.04,
+        );
+      }
       this.glbWeaponMount.rotation.order = 'YXZ';
       this.glbWeaponMount.rotation.set(
         cfg.rot[0] + rShX * 0.45,

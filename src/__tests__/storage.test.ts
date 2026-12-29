@@ -9,6 +9,7 @@ import {
   loadSettings,
   PROFILE_STORAGE_KEY,
   PROFILE_STORAGE_VERSION,
+  resetCareerProfile,
   saveProfile,
   saveSettings,
   SETTINGS_STORAGE_KEY,
@@ -158,37 +159,80 @@ describe('Versioned localStorage settings & player profile', () => {
     expect(loadSettings().crosshair).toEqual(DEFAULT_CROSSHAIR);
   });
 
-  it('migrates v1 profile seamlessly to v2 promoting XP to Mayor III while keeping identity', () => {
+  it('migrates v1/v2 profiles cleanly to v3 zero-start while keeping identity and resetting old Mayor III default', () => {
     const mem = createMemoryStorage();
     vi.stubGlobal('localStorage', mem);
 
     mem.setItem(
       PROFILE_STORAGE_KEY,
       JSON.stringify({
-        version: 1,
+        version: 2,
         data: {
-          totalXp: 0,
-          totalKills: 12,
-          totalHeadshots: 4,
-          totalStars: 14,
-          matchesPlayed: 1,
-          matchesWon: 1,
-          selectedSkinId: 'pas_firtinasi',
+          totalXp: 1_902_000,
+          totalKills: 176,
+          totalHeadshots: 37,
+          totalStars: 180,
+          matchesPlayed: 4,
+          matchesWon: 2,
+          selectedSkinId: 'taktiki_qara',
           callsign: 'Amil',
           squadTag: 'DEV',
+          selectedCharacterId: 'nergiz',
+          selectedGrenadeId: 'm84',
         },
       }),
     );
 
     const migrated = loadProfile();
     expect(migrated.totalXp).toBe(DEFAULT_STARTING_XP);
+    expect(migrated.totalXp).toBe(0);
+    expect(migrated.totalKills).toBe(0);
+    expect(migrated.totalHeadshots).toBe(0);
+    expect(migrated.totalStars).toBe(0);
+    expect(migrated.matchesPlayed).toBe(0);
+    expect(migrated.matchesWon).toBe(0);
+    expect(migrated.selectedSkinId).toBe('duz_standart');
     expect(migrated.callsign).toBe('Amil');
     expect(migrated.squadTag).toBe('DEV');
-    expect(migrated.totalKills).toBe(12);
-    expect(migrated.selectedSkinId).toBe('pas_firtinasi');
+    expect(migrated.selectedCharacterId).toBe('nergiz');
+    expect(migrated.selectedGrenadeId).toBe('m84');
+    expect(migrated.careerEpoch).toBe(1);
 
     const persisted = JSON.parse(mem.getItem(PROFILE_STORAGE_KEY) || '{}') as { version?: number };
     expect(persisted.version).toBe(PROFILE_STORAGE_VERSION);
+  });
+
+  it('preserves earned XP and stats across reloads on v3 and supports explicit career reset with epoch bump', () => {
+    const mem = createMemoryStorage();
+    vi.stubGlobal('localStorage', mem);
+
+    saveProfile({
+      ...DEFAULT_PROFILE,
+      totalXp: 4_500,
+      totalKills: 22,
+      totalHeadshots: 9,
+      totalStars: 25,
+      matchesPlayed: 3,
+      matchesWon: 2,
+      callsign: 'Qartal',
+      squadTag: 'AZE',
+      careerEpoch: 1,
+    });
+
+    const reloaded = loadProfile();
+    expect(reloaded.totalXp).toBe(4_500);
+    expect(reloaded.totalKills).toBe(22);
+    expect(reloaded.matchesWon).toBe(2);
+    expect(reloaded.callsign).toBe('Qartal');
+
+    const reset = resetCareerProfile(reloaded);
+    expect(reset.totalXp).toBe(0);
+    expect(reset.totalKills).toBe(0);
+    expect(reset.careerEpoch).toBe(2);
+    expect(reset.callsign).toBe('Qartal');
+    expect(reset.squadTag).toBe('AZE');
+    expect(loadProfile().totalXp).toBe(0);
+    expect(loadProfile().careerEpoch).toBe(2);
   });
 
   it('handles throwing localStorage gracefully without crashing', () => {

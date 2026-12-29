@@ -1,15 +1,19 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
+  applyOperatorCombatPose,
   loadCharacterInstance,
   type ClonedCharacterInstance,
 } from '../character/CharacterAssetCache';
 import type { BotRole } from '../combat/CombatTypes';
 import { CHARACTER_ORDER, type CharacterId } from '../config/characters';
+import { GRENADE_ORDER, type GrenadeVariantId } from '../config/grenades';
+import { getHeadgearById, type HeadgearId } from '../config/headgear';
 import type { TeamId } from '../config/map';
 import { BOT_CONFIG, MATCH_CONFIG } from '../config/match';
 import { PALETTE } from '../config/palette';
 import { TARGET_CONFIG, WEAPONS, type HitZone, type WeaponId } from '../config/weapons';
+import { cloneBotWeapon } from '../weapons/BotWeaponCache';
 
 export type BotAIState = 'patrol' | 'engage' | 'seek_cover' | 'reload_hide' | 'investigate';
 
@@ -1509,19 +1513,37 @@ function hashId(id: string): number {
  * pads, lace-up combat boots, detailed carried rifles, smooth knee-flex run
  * cycle, breathing idle, weapon recoil, and dramatic multi-stage death collapse.
  */
+const BOT_WEAPON_MUZZLE_OFFSETS: Record<WeaponId, readonly [number, number, number]> = {
+  qargi: [0, 0.04, 0.48],
+  leylek: [0, 0.04, 0.94],
+  burulgan: [0, 0.03, 0.42],
+  caxmaq: [0, 0.03, 0.24],
+  qarmaq: [0, 0.02, 0.3],
+  qumbara: [0, 0.02, 0.14],
+};
+
 export class BotEntity {
   public readonly id: string;
   public readonly name: string;
   public readonly team: TeamId;
   public readonly role: BotRole;
-  public readonly weaponId: WeaponId;
+  public readonly primaryWeaponId: WeaponId;
+  public weaponId: WeaponId;
   public readonly characterId: CharacterId;
+  public readonly headgearId: HeadgearId;
+  public readonly maxHp: number;
+  public headgearCharges: number;
+  public readonly grenadeVariant: GrenadeVariantId;
 
   public readonly root = new THREE.Group();
   public readonly bodyPivot = new THREE.Group();
   private readonly glbVisualGroup = new THREE.Group();
+  private readonly glbWeaponAnchor = new THREE.Group();
+  private readonly glbWeaponCache = new Map<WeaponId, THREE.Group>();
+  private glbWeaponLoadToken = 0;
   private glbInstance: ClonedCharacterInstance | null = null;
   private readonly proceduralVisualMeshes: THREE.Mesh[] = [];
+  private readonly proceduralWeaponMeshes: THREE.Object3D[] = [];
   private disposed = false;
   public readonly headMesh: THREE.Mesh;
   public readonly visorMesh: THREE.Mesh;
@@ -1537,7 +1559,7 @@ export class BotEntity {
   private readonly contactAoMesh: THREE.Mesh;
   private aoEnabled = true;
 
-  public hp: number = MATCH_CONFIG.botMaxHp;
+  public hp: number;
   public alive = true;
   public respawnTimer = 0;
   public spawnProtectionTimer = 0;
@@ -1547,6 +1569,24 @@ export class BotEntity {
   public walkPhase = 0;
   public idlePhase = 0;
   public minimapRevealTimer = 0;
+
+  // Player-parity locomotion & combat states (jump, crouch, sprint, melee, grenade)
+  public jumpY = 0;
+  public jumpVel = 0;
+  public jumpCooldown = 0;
+  public landSquash = 0;
+  public isCrouching = false;
+  public crouchBlend = 0;
+  public crouchTimer = 0;
+  public isSprinting = false;
+  public meleeAnimTimer = 0;
+  public meleeAnimDuration = 0.45;
+  public throwAnimTimer = 0;
+  public throwAnimDuration = 0.48;
+  public primaryMagAmmo: number;
+  public pistolMagAmmo: number = WEAPONS.caxmaq.magSize;
+  public grenadesRemaining = 1;
+  public grenadeCooldown = 0;
 
   // Navigation & AI state
   public state: BotAIState = 'patrol';
@@ -1612,15 +1652,28 @@ export class BotEntity {
     role: BotRole,
     assets: SharedBotAssets,
     characterId?: CharacterId,
+    primaryWeaponOverride?: WeaponId,
+    headgearOverride?: HeadgearId,
   ) {
     this.id = id;
     this.name = name;
     this.team = team;
     this.role = role;
-    this.weaponId = role === 'sniper' ? 'leylek' : 'qargi';
-    this.magAmmo = WEAPONS[this.weaponId].magSize;
-
     const h = hashId(id);
+    this.primaryWeaponId =
+      primaryWeaponOverride ?? (role === 'sniper' ? 'leylek' : h % 3 === 1 ? 'burulgan' : 'qargi');
+    this.weaponId = this.primaryWeaponId;
+    this.magAmmo = WEAPONS[this.weaponId].magSize;
+    this.primaryMagAmmo = WEAPONS[this.primaryWeaponId].magSize;
+    this.pistolMagAmmo = WEAPONS.caxmaq.magSize;
+    this.headgearId = headgearOverride ?? (role === 'sniper' || h % 4 === 0 ? 'red_beret' : 'helmet');
+    const gear = getHeadgearById(this.headgearId);
+    this.maxHp = MATCH_CONFIG.botMaxHp + gear.bonusHp;
+    this.hp = this.maxHp;
+    this.headgearCharges = gear.headshotBlockCharges;
+    this.grenadeVariant = GRENADE_ORDER[h % GRENADE_ORDER.length];
+    this.jumpCooldown = 1.5 + (h % 4) * 0.8;
+
     this.characterId = characterId ?? CHARACTER_ORDER[h % CHARACTER_ORDER.length];
     const isAgile = h % 2 === 1;
     this.idlePhase = (h % 628) * 0.01;
@@ -1669,6 +1722,9 @@ export class BotEntity {
     this.root.add(this.bodyPivot);
     this.glbVisualGroup.name = `bot-glb-${this.characterId}`;
     this.bodyPivot.add(this.glbVisualGroup);
+    this.glbWeaponAnchor.name = 'bot-glb-weapon-anchor';
+    this.glbWeaponAnchor.position.set(-0.14, 1.24, 0.34);
+    this.glbVisualGroup.add(this.glbWeaponAnchor);
 
     // Hips / pelvis root (standing hip height ~0.88 m)
     this.hipsPivot.position.set(0, 0.88, 0);
@@ -1834,9 +1890,11 @@ export class BotEntity {
     if (role === 'sniper') {
       const sniperChassis = new THREE.Mesh(assets.sniperChassisMergedGeo, assets.darkSteelMat);
       weaponGroup.add(sniperChassis);
+      this.proceduralWeaponMeshes.push(sniperChassis);
       const barrel = new THREE.Mesh(assets.sniperBarrelGeo, assets.metalMat);
       barrel.position.set(0, 0.02, 0.56);
       weaponGroup.add(barrel);
+      this.proceduralWeaponMeshes.push(barrel);
       this.muzzlePoint.position.set(0, 0.02, 0.99);
 
       if (team === 'bravo') {
@@ -1848,6 +1906,7 @@ export class BotEntity {
     } else {
       const gunBody = new THREE.Mesh(assets.gunBodyGeo, assets.darkSteelMat);
       weaponGroup.add(gunBody);
+      this.proceduralWeaponMeshes.push(gunBody);
       this.muzzlePoint.position.set(0, 0.02, 0.39);
     }
 
@@ -1939,10 +1998,76 @@ export class BotEntity {
     // Include key body hitbox parts (same contract as BotManager / Game raycaster)
     this.hitMeshes = [this.leftLeg, this.rightLeg, this.torsoMesh, this.headMesh];
 
-    // Upgrade visual mesh to cached GLB operator (keeping invisible hitboxes raycastable)
+    // Upgrade visual mesh to cached articulated GLB operator + real 3D GLB weapon
     if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
       this.attachCharacterGlb(team === 'alpha' ? 0x4de3ce : 0xff5538, team === 'alpha' ? 0.3 : 0.48);
+      this.ensureGlbWeaponLoaded(this.weaponId);
     }
+  }
+
+  public triggerJump(): boolean {
+    if (!this.alive || this.jumpY > 0.02 || this.jumpCooldown > 0) return false;
+    this.jumpVel = 6.8;
+    this.jumpCooldown = 3.2 + Math.random() * 2.4;
+    this.isCrouching = false;
+    this.crouchTimer = 0;
+    return true;
+  }
+
+  public setActiveWeapon(id: WeaponId): void {
+    if (id === this.weaponId) return;
+    // Save current mag count cleanly before switching
+    if (this.weaponId === this.primaryWeaponId) {
+      this.primaryMagAmmo = this.magAmmo;
+    } else if (this.weaponId === 'caxmaq') {
+      this.pistolMagAmmo = this.magAmmo;
+    }
+    this.weaponId = id;
+    if (id === this.primaryWeaponId) {
+      this.magAmmo = this.primaryMagAmmo;
+    } else if (id === 'caxmaq') {
+      this.magAmmo = this.pistolMagAmmo;
+    } else if (id === 'qumbara') {
+      this.magAmmo = this.grenadesRemaining;
+    } else {
+      this.magAmmo = 0;
+    }
+    this.reloadTimer = 0;
+    const off = BOT_WEAPON_MUZZLE_OFFSETS[id];
+    this.muzzlePoint.position.set(off[0], off[1], off[2]);
+    if (this.glintMesh && id !== 'leylek') {
+      this.glintMesh.visible = false;
+    }
+    for (const [wid, grp] of this.glbWeaponCache.entries()) {
+      grp.visible = wid === id;
+    }
+    if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
+      this.ensureGlbWeaponLoaded(id);
+    }
+  }
+
+  private ensureGlbWeaponLoaded(id: WeaponId): void {
+    const existing = this.glbWeaponCache.get(id);
+    if (existing) {
+      for (const [wid, grp] of this.glbWeaponCache.entries()) {
+        grp.visible = wid === id;
+      }
+      return;
+    }
+    const token = ++this.glbWeaponLoadToken;
+    void cloneBotWeapon(id, this.grenadeVariant).then((cloned) => {
+      if (!cloned) return;
+      if (this.disposed) return;
+      cloned.visible = this.weaponId === id;
+      this.glbWeaponCache.set(id, cloned);
+      this.glbWeaponAnchor.add(cloned);
+      // Hide procedural weapon blocks once real GLB weapon loads
+      if (this.weaponId === id && token >= 0) {
+        for (const m of this.proceduralWeaponMeshes) {
+          m.visible = false;
+        }
+      }
+    });
   }
 
   private attachCharacterGlb(rimHex: number, rimStrength: number): void {
@@ -1958,6 +2083,31 @@ export class BotEntity {
         }
         this.glbInstance = instance;
         this.glbVisualGroup.add(instance.root);
+
+        // Hide native beret if operator equips helmet so headgear never doubles up
+        if (instance.nativeBeret) {
+          instance.nativeBeret.visible = this.headgearId === 'red_beret';
+        }
+        // Attach simple visual tactical helmet/beret cap on headAnchor when available
+        if (instance.rig?.headAnchor && this.headgearId !== 'none') {
+          const capGeo =
+            this.headgearId === 'red_beret'
+              ? new THREE.CylinderGeometry(0.115, 0.102, 0.042, 12)
+              : new THREE.SphereGeometry(0.118, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56);
+          const capMat = new THREE.MeshStandardMaterial({
+            color: this.headgearId === 'red_beret' ? 0x9c1e26 : this.team === 'alpha' ? 0x26444a : 0x2d3238,
+            roughness: this.headgearId === 'red_beret' ? 0.88 : 0.62,
+            metalness: this.headgearId === 'red_beret' ? 0.02 : 0.25,
+          });
+          const cap = new THREE.Mesh(capGeo, capMat);
+          cap.position.set(this.headgearId === 'red_beret' ? -0.015 : 0, 0.055, -0.004);
+          if (this.headgearId === 'red_beret') {
+            cap.rotation.z = 0.22;
+            cap.visible = !instance.nativeBeret; // reuse native beret if model already has one
+          }
+          cap.castShadow = true;
+          instance.rig.headAnchor.add(cap);
+        }
 
         // Hide decorative procedural body meshes ONLY; keep hitMeshes visible=true for Three.js Raycaster
         for (const mesh of this.proceduralVisualMeshes) {
@@ -1982,9 +2132,10 @@ export class BotEntity {
   }
 
   public getEyePosition(out: THREE.Vector3): THREE.Vector3 {
+    const crouchDrop = this.crouchBlend * 0.42;
     return out.set(
       this.root.position.x,
-      this.root.position.y + BOT_CONFIG.eyeHeight,
+      this.root.position.y + this.jumpY + BOT_CONFIG.eyeHeight - crouchDrop,
       this.root.position.z,
     );
   }
@@ -2032,7 +2183,8 @@ export class BotEntity {
     this.turnBank = 0;
     this.root.rotation.y = this.yaw;
 
-    this.hp = MATCH_CONFIG.botMaxHp;
+    this.hp = this.maxHp;
+    this.headgearCharges = getHeadgearById(this.headgearId).headshotBlockCharges;
     this.alive = true;
     this.respawnTimer = 0;
     this.spawnProtectionTimer = MATCH_CONFIG.spawnProtectionSeconds;
@@ -2045,6 +2197,23 @@ export class BotEntity {
     this.prevHitFlashTimer = 0;
     this.hitFlinchTimer = 0;
     this.prevMuzzleFlashTimer = 0;
+
+    this.jumpY = 0;
+    this.jumpVel = 0;
+    this.jumpCooldown = 1.5 + Math.random() * 2.0;
+    this.landSquash = 0;
+    this.isCrouching = false;
+    this.crouchBlend = 0;
+    this.crouchTimer = 0;
+    this.isSprinting = false;
+    this.meleeAnimTimer = 0;
+    this.throwAnimTimer = 0;
+    this.grenadesRemaining = 1;
+    this.grenadeCooldown = 0;
+    this.primaryMagAmmo = WEAPONS[this.primaryWeaponId].magSize;
+    this.pistolMagAmmo = WEAPONS.caxmaq.magSize;
+    this.setActiveWeapon(this.primaryWeaponId);
+    this.magAmmo = this.primaryMagAmmo;
 
     this.bodyPivot.position.set(0, 0, 0);
     this.bodyPivot.rotation.set(0, 0, 0);
@@ -2080,6 +2249,35 @@ export class BotEntity {
   }
 
   public updateVisuals(dt: number, moveSpeed: number): void {
+    // Jump ballistic arc & landing compression squash
+    if (this.jumpCooldown > 0) this.jumpCooldown = Math.max(0, this.jumpCooldown - dt);
+    if (this.grenadeCooldown > 0) this.grenadeCooldown = Math.max(0, this.grenadeCooldown - dt);
+    if (this.meleeAnimTimer > 0) this.meleeAnimTimer = Math.max(0, this.meleeAnimTimer - dt);
+    if (this.throwAnimTimer > 0) this.throwAnimTimer = Math.max(0, this.throwAnimTimer - dt);
+    if (this.jumpY > 0 || this.jumpVel > 0) {
+      this.jumpVel -= 20.0 * dt;
+      this.jumpY += this.jumpVel * dt;
+      if (this.jumpY <= 0) {
+        this.jumpY = 0;
+        this.jumpVel = 0;
+        this.landSquash = 1.0;
+      }
+    }
+    if (this.landSquash > 0) {
+      this.landSquash = Math.max(0, this.landSquash - dt * 5.2);
+    }
+
+    // Smooth crouch interpolation
+    const crouchTarget = this.isCrouching && this.jumpY <= 0.02 && this.alive ? 1 : 0;
+    this.crouchBlend = THREE.MathUtils.lerp(this.crouchBlend, crouchTarget, Math.min(1, dt * 11));
+    if (Math.abs(crouchTarget - this.crouchBlend) < 0.004) this.crouchBlend = crouchTarget;
+
+    if (this.alive) {
+      this.bodyPivot.position.y = this.jumpY;
+      const aoScale = Math.max(0.45, 1 - this.jumpY * 0.25);
+      this.contactAoMesh.scale.setScalar(aoScale);
+    }
+
     this.contactAoMesh.visible = this.alive && this.aoEnabled;
     this.shieldMesh.visible = this.alive && this.spawnProtectionTimer > 0;
     // Detect direct external hitFlashTimer writes (e.g. from BotManager/Game)
@@ -2168,6 +2366,20 @@ export class BotEntity {
 
       if (this.glintMesh) this.glintMesh.visible = false;
       if (this.allyMarker) this.allyMarker.visible = false;
+      if (this.glbInstance?.rig) {
+        applyOperatorCombatPose(this.glbInstance.rig, {
+          weaponId: this.weaponId,
+          moveSpeed: 0,
+          walkPhase: this.walkPhase,
+          idlePhase: this.idlePhase,
+          alive: false,
+          deathProgress: this.deathProgress,
+          deathHeadshot: this.deathHeadshot,
+          deathFallDir: this.deathFallDir,
+        });
+        this.glbWeaponAnchor.position.set(-0.22, 0.22, 0.14);
+        this.glbWeaponAnchor.rotation.set(0.3, 0.4, 0.8);
+      }
       this.glbVisualGroup.position.set(0, 0, 0);
       this.glbVisualGroup.rotation.set(0, 0, 0);
       this.glbVisualGroup.scale.set(1, 1, 1);
@@ -2208,8 +2420,10 @@ export class BotEntity {
       this.leftKneePivot.rotation.x = Math.max(0.08, -c * kneeAmp);
       this.rightKneePivot.rotation.x = Math.max(0.08, c * kneeAmp);
 
-      // Pelvis bounce + sprint forward lean + counter-rotating torso twist + subtle stride sway
-      this.hipsPivot.position.y = 0.87 + Math.abs(c) * (0.055 * speedNorm + sprintBoost * 0.02);
+      // Pelvis bounce + crouch drop + sprint forward lean + counter-rotating torso twist
+      const crouchDrop = this.crouchBlend * 0.34;
+      this.hipsPivot.position.y =
+        0.87 - crouchDrop - this.landSquash * 0.1 + Math.abs(c) * (0.055 * speedNorm + sprintBoost * 0.02);
       this.spinePivot.rotation.x = 0.12 * speedNorm + 0.075 * sprintBoost - recoilKick * 0.3;
       this.spinePivot.rotation.y = -s * (0.11 * speedNorm + 0.04 * sprintBoost);
       lateralLean += s * 0.028 * speedNorm + s * 0.015 * sprintBoost;
@@ -2219,7 +2433,12 @@ export class BotEntity {
     } else {
       // Crisp combat-ready breathing & subtle target-scan head motion
       const breathe = Math.sin(this.idlePhase);
-      this.hipsPivot.position.y = THREE.MathUtils.lerp(this.hipsPivot.position.y, 0.87, dt * 8);
+      const crouchDrop = this.crouchBlend * 0.36;
+      this.hipsPivot.position.y = THREE.MathUtils.lerp(
+        this.hipsPivot.position.y,
+        0.87 - crouchDrop - this.landSquash * 0.1,
+        dt * 10,
+      );
       this.leftHipPivot.rotation.x = THREE.MathUtils.lerp(this.leftHipPivot.rotation.x, -0.06, dt * 8);
       this.rightHipPivot.rotation.x = THREE.MathUtils.lerp(this.rightHipPivot.rotation.x, 0.08, dt * 8);
       this.leftKneePivot.rotation.x = THREE.MathUtils.lerp(this.leftKneePivot.rotation.x, 0.1, dt * 8);
@@ -2242,7 +2461,60 @@ export class BotEntity {
     }
 
     if (this.glbInstance) {
-      if (moveSpeed > 0.25) {
+      if (this.glbInstance.rig) {
+        const reloadDur = Math.max(0.1, WEAPONS[this.weaponId].reloadTime);
+        const reloadProgress =
+          this.reloadTimer > 0 ? 1 - Math.min(1, this.reloadTimer / reloadDur) : 0;
+        const meleeProgress =
+          this.meleeAnimTimer > 0 ? 1 - this.meleeAnimTimer / Math.max(0.1, this.meleeAnimDuration) : 0;
+        const throwProgress =
+          this.throwAnimTimer > 0 ? 1 - this.throwAnimTimer / Math.max(0.1, this.throwAnimDuration) : 0;
+        const flinch =
+          this.hitFlinchTimer > 0 ? Math.sin((this.hitFlinchTimer / 0.16) * Math.PI) : 0;
+
+        applyOperatorCombatPose(this.glbInstance.rig, {
+          weaponId: this.weaponId,
+          moveSpeed,
+          isSprinting: this.isSprinting,
+          isCrouching: this.isCrouching,
+          crouchBlend: this.crouchBlend,
+          isAirborne: this.jumpY > 0.04,
+          landSquash: this.landSquash,
+          walkPhase: this.walkPhase,
+          idlePhase: this.idlePhase,
+          isReloading: this.reloadTimer > 0,
+          reloadProgress,
+          recoilKick,
+          meleeProgress,
+          throwProgress,
+          alive: true,
+          turnBank: lateralLean,
+          hitFlinch: flinch,
+          hitFlinchSide: this.hitFlinchSide,
+        });
+
+        // Position real 3D GLB weapon cleanly in the operator's bent combat hands
+        const cDrop = this.crouchBlend * 0.34 + this.landSquash * 0.1;
+        const isPistol = this.weaponId === 'caxmaq';
+        const isKnife = this.weaponId === 'qarmaq';
+        const isGren = this.weaponId === 'qumbara';
+        const isReload = this.reloadTimer > 0;
+        const wY = (isPistol ? 1.29 : isKnife ? 1.16 : isGren ? 1.32 : 1.23) - cDrop;
+        const wZ = isPistol ? 0.41 : isKnife ? 0.35 : isGren ? 0.38 : 0.35;
+        const wX = isPistol ? -0.06 : isKnife ? -0.2 : isGren ? -0.25 : -0.11;
+        const sprintTilt = this.isSprinting && !isReload ? 0.32 : 0;
+        const slashPitch = meleeProgress > 0 ? -Math.sin(meleeProgress * Math.PI) * 0.85 : 0;
+        const reloadTilt = isReload ? Math.sin(reloadProgress * Math.PI) * 0.42 : 0;
+        this.glbWeaponAnchor.position.set(wX, wY, wZ - recoilKick * 0.25);
+        this.glbWeaponAnchor.rotation.set(
+          -recoilKick * 0.22 + sprintTilt * 0.35 + slashPitch,
+          sprintTilt * 0.55,
+          reloadTilt,
+        );
+        this.glbVisualGroup.position.set(0, 0, 0);
+        this.glbVisualGroup.rotation.set(0, 0, 0);
+        this.glbVisualGroup.scale.set(1, 1, 1);
+      } else if (moveSpeed > 0.25) {
         const speedNorm = Math.min(1, moveSpeed / 5.4);
         this.glbVisualGroup.position.y = Math.abs(Math.cos(this.walkPhase)) * 0.045 * speedNorm;
         this.glbVisualGroup.rotation.x = 0.08 * speedNorm;
@@ -2270,6 +2542,10 @@ export class BotEntity {
 
   public dispose(): void {
     this.disposed = true;
+    for (const grp of this.glbWeaponCache.values()) {
+      this.glbWeaponAnchor.remove(grp);
+    }
+    this.glbWeaponCache.clear();
     if (this.glbInstance) {
       this.glbVisualGroup.remove(this.glbInstance.root);
       this.glbInstance.dispose();

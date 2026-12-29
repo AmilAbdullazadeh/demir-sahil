@@ -6,7 +6,11 @@ import { DEFAULT_STARTING_XP } from './ranks';
 export const SETTINGS_STORAGE_KEY = 'demir_sahil_settings';
 export const PROFILE_STORAGE_KEY = 'demir_sahil_profile';
 export const STORAGE_VERSION = 1;
-export const PROFILE_STORAGE_VERSION = 2;
+export const PROFILE_STORAGE_VERSION = 3;
+const PROFILE_IDB_NAME = 'demir_sahil_db';
+const PROFILE_IDB_STORE = 'kv';
+const PROFILE_IDB_KEY = 'profile';
+const OLD_DEFAULT_MAYOR_XP = 1_902_000;
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type CrosshairStyle = 'dot' | 'four_corner' | 'classic';
@@ -64,6 +68,8 @@ export interface PlayerProfile {
   selectedGrenadeId?: GrenadeVariantId;
   callsign?: string;
   squadTag?: string;
+  savedAt?: number;
+  careerEpoch?: number;
 }
 
 interface StoredEnvelope<T> {
@@ -132,6 +138,8 @@ export const DEFAULT_PROFILE: Readonly<PlayerProfile> = {
   selectedGrenadeId: 'f1',
   callsign: 'SƏN',
   squadTag: 'SAHİL',
+  savedAt: 0,
+  careerEpoch: 1,
 };
 
 export function computeChannelGain(master: number, channel: number): number {
@@ -255,6 +263,8 @@ export function sanitizeProfile(raw: Partial<PlayerProfile> | null | undefined):
       : (DEFAULT_PROFILE.selectedGrenadeId ?? 'f1'),
     callsign: cleanCallsign,
     squadTag: cleanSquadTag,
+    savedAt: nonNegInt(raw?.savedAt, 0),
+    careerEpoch: Math.max(1, nonNegInt(raw?.careerEpoch, 1)),
   };
 }
 
@@ -285,6 +295,119 @@ export function saveSettings(settings: UserSettings): boolean {
   }
 }
 
+function openProfileIdb(): Promise<IDBDatabase | null> {
+  if (typeof globalThis.indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = globalThis.indexedDB.open(PROFILE_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(PROFILE_IDB_STORE)) {
+          db.createObjectStore(PROFILE_IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function readProfileFromIdb(): Promise<PlayerProfile | null> {
+  const db = await openProfileIdb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(PROFILE_IDB_STORE, 'readonly');
+      const req = tx.objectStore(PROFILE_IDB_STORE).get(PROFILE_IDB_KEY);
+      req.onsuccess = () => {
+        const env = req.result as Partial<StoredEnvelope<PlayerProfile>> | undefined;
+        if (env && env.version === PROFILE_STORAGE_VERSION && env.data && typeof env.data === 'object') {
+          resolve(sanitizeProfile(env.data));
+        } else {
+          resolve(null);
+        }
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function mirrorProfileToIdb(envelope: StoredEnvelope<PlayerProfile>): void {
+  void openProfileIdb().then((db) => {
+    if (!db) return;
+    try {
+      const tx = db.transaction(PROFILE_IDB_STORE, 'readwrite');
+      tx.objectStore(PROFILE_IDB_STORE).put(envelope, PROFILE_IDB_KEY);
+    } catch {
+      // Ignore IndexedDB quota/privacy failures
+    }
+  });
+}
+
+function canSyncDevDisk(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof fetch === 'function' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+  );
+}
+
+async function readProfileFromDevDisk(): Promise<PlayerProfile | null> {
+  if (!canSyncDevDisk()) return null;
+  try {
+    const res = await fetch('/__demir_profile', { cache: 'no-store' });
+    if (res.status !== 200) return null;
+    const env = (await res.json()) as Partial<StoredEnvelope<PlayerProfile>>;
+    if (env && env.version === PROFILE_STORAGE_VERSION && env.data && typeof env.data === 'object') {
+      return sanitizeProfile(env.data);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function mirrorProfileToDevDisk(envelope: StoredEnvelope<PlayerProfile>): void {
+  if (!canSyncDevDisk()) return;
+  try {
+    void fetch('/__demir_profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(envelope),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // Ignore offline/production disk mirror errors
+  }
+}
+
+function pickAuthoritativeProfile(candidates: PlayerProfile[]): PlayerProfile {
+  let best = candidates[0];
+  for (let i = 1; i < candidates.length; i++) {
+    const c = candidates[i];
+    const cEpoch = c.careerEpoch ?? 1;
+    const bEpoch = best.careerEpoch ?? 1;
+    if (cEpoch > bEpoch) {
+      best = c;
+      continue;
+    }
+    if (cEpoch === bEpoch) {
+      const cTime = c.savedAt ?? 0;
+      const bTime = best.savedAt ?? 0;
+      if (cTime > bTime) {
+        best = c;
+      } else if (cTime === bTime && c.totalXp > best.totalXp) {
+        best = c;
+      }
+    }
+  }
+  return best;
+}
+
 export function loadProfile(): PlayerProfile {
   try {
     const raw = globalThis.localStorage?.getItem(PROFILE_STORAGE_KEY);
@@ -296,10 +419,22 @@ export function loadProfile(): PlayerProfile {
     if (parsed.version === PROFILE_STORAGE_VERSION) {
       return sanitizeProfile(parsed.data);
     }
-    if (parsed.version === 1) {
-      // Seamless migration from v1 (20-rank) to v2 (51-rank, starting at Mayor III).
+    if (parsed.version === 1 || parsed.version === 2) {
+      // Migrate legacy v1/v2 profiles cleanly to v3 (zero-start rank 0).
+      // Reset the old Mayor III dev default while keeping player identity & selections.
       const migrated = sanitizeProfile(parsed.data);
-      migrated.totalXp = Math.max(migrated.totalXp, DEFAULT_STARTING_XP);
+      if (migrated.totalXp >= OLD_DEFAULT_MAYOR_XP) {
+        migrated.totalXp = 0;
+        migrated.totalKills = 0;
+        migrated.totalHeadshots = 0;
+        migrated.totalStars = 0;
+        migrated.matchesPlayed = 0;
+        migrated.matchesWon = 0;
+        migrated.selectedSkinId = 'duz_standart';
+        migrated.selectedHeadgearId = 'helmet';
+      }
+      migrated.careerEpoch = 1;
+      migrated.savedAt = Date.now();
       saveProfile(migrated);
       return migrated;
     }
@@ -311,13 +446,82 @@ export function loadProfile(): PlayerProfile {
 
 export function saveProfile(profile: PlayerProfile): boolean {
   try {
+    const sanitized = sanitizeProfile(profile);
+    if (!sanitized.savedAt || sanitized.savedAt <= 0) {
+      sanitized.savedAt = Date.now();
+    } else {
+      sanitized.savedAt = Math.max(sanitized.savedAt, Date.now());
+    }
     const envelope: StoredEnvelope<PlayerProfile> = {
       version: PROFILE_STORAGE_VERSION,
-      data: sanitizeProfile(profile),
+      data: sanitized,
     };
     globalThis.localStorage?.setItem(PROFILE_STORAGE_KEY, JSON.stringify(envelope));
+    mirrorProfileToIdb(envelope);
+    mirrorProfileToDevDisk(envelope);
     return true;
   } catch {
     return false;
   }
+}
+
+export async function hydratePersistentProfile(): Promise<PlayerProfile | null> {
+  const local = loadProfile();
+  const [idb, disk] = await Promise.all([readProfileFromIdb(), readProfileFromDevDisk()]);
+  const candidates: PlayerProfile[] = [local];
+  if (idb) candidates.push(idb);
+  if (disk) candidates.push(disk);
+  if (candidates.length === 1) return null;
+
+  const winner = pickAuthoritativeProfile(candidates);
+  const changed =
+    winner.totalXp !== local.totalXp ||
+    winner.totalKills !== local.totalKills ||
+    winner.totalHeadshots !== local.totalHeadshots ||
+    winner.totalStars !== local.totalStars ||
+    winner.matchesPlayed !== local.matchesPlayed ||
+    winner.matchesWon !== local.matchesWon ||
+    (winner.careerEpoch ?? 1) !== (local.careerEpoch ?? 1) ||
+    winner.selectedSkinId !== local.selectedSkinId ||
+    winner.selectedHeadgearId !== local.selectedHeadgearId ||
+    winner.selectedCharacterId !== local.selectedCharacterId ||
+    winner.selectedGrenadeId !== local.selectedGrenadeId ||
+    winner.callsign !== local.callsign ||
+    winner.squadTag !== local.squadTag;
+
+  const envelope: StoredEnvelope<PlayerProfile> = {
+    version: PROFILE_STORAGE_VERSION,
+    data: sanitizeProfile(winner),
+  };
+  try {
+    globalThis.localStorage?.setItem(PROFILE_STORAGE_KEY, JSON.stringify(envelope));
+  } catch {
+    // Ignore storage block
+  }
+  mirrorProfileToIdb(envelope);
+  if (!disk || (winner.savedAt ?? 0) > (disk.savedAt ?? 0) || (winner.careerEpoch ?? 1) > (disk.careerEpoch ?? 1)) {
+    mirrorProfileToDevDisk(envelope);
+  }
+  return changed ? sanitizeProfile(winner) : null;
+}
+
+export function resetCareerProfile(current: PlayerProfile): PlayerProfile {
+  const next: PlayerProfile = {
+    totalXp: 0,
+    totalKills: 0,
+    totalHeadshots: 0,
+    totalStars: 0,
+    matchesPlayed: 0,
+    matchesWon: 0,
+    selectedSkinId: 'duz_standart',
+    selectedHeadgearId: 'helmet',
+    selectedCharacterId: current.selectedCharacterId ?? 'ayla',
+    selectedGrenadeId: current.selectedGrenadeId ?? 'f1',
+    callsign: current.callsign ?? 'SƏN',
+    squadTag: current.squadTag ?? 'SAHİL',
+    careerEpoch: (current.careerEpoch ?? 1) + 1,
+    savedAt: Date.now(),
+  };
+  saveProfile(next);
+  return next;
 }

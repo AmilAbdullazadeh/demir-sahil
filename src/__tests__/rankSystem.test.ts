@@ -41,8 +41,8 @@ describe('51-Rank EXP progression system (0..50)', () => {
     expect(requiredXpForNextRank(49)).toBe(1_121_000);
     expect(requiredXpForNextRank(50)).toBe(0);
 
-    expect(DEFAULT_STARTING_RANK).toBe(33);
-    expect(DEFAULT_STARTING_XP).toBe(1_902_000);
+    expect(DEFAULT_STARTING_RANK).toBe(0);
+    expect(DEFAULT_STARTING_XP).toBe(0);
   });
 
   it('computes rank progress, Mayor III default state, match bonuses, and max rank clamp', () => {
@@ -50,7 +50,13 @@ describe('51-Rank EXP progression system (0..50)', () => {
     expect(getRankProgress(1_999).rankNumber).toBe(0);
     expect(getRankProgress(2_000).rankNumber).toBe(1);
 
-    const mayor = getRankProgress(DEFAULT_STARTING_XP);
+    const starter = getRankProgress(DEFAULT_STARTING_XP);
+    expect(starter.rankNumber).toBe(0);
+    expect(starter.title).toBe('Başlanğıc');
+    expect(starter.xpNeededForNext).toBe(2_000);
+    expect(starter.xpIntoRank).toBe(0);
+
+    const mayor = getRankProgress(1_902_000);
     expect(mayor.rankNumber).toBe(33);
     expect(mayor.title).toBe('Mayor III');
     expect(mayor.xpNeededForNext).toBe(241_000);

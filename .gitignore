@@ -6,3 +6,4 @@ exports/
 .DS_Store
 .env
 .env.*
+.demir-sahil-profile.json

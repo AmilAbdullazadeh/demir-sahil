@@ -128,8 +128,8 @@ describe('Balance Audit — DƏMİR SAHİL Specification', () => {
     expect(MAX_RANK).toBe(50);
     expect(TOTAL_RANKS).toBe(51);
 
-    expect(DEFAULT_STARTING_RANK).toBe(33);
-    expect(DEFAULT_STARTING_XP).toBe(1_902_000);
+    expect(DEFAULT_STARTING_RANK).toBe(0);
+    expect(DEFAULT_STARTING_XP).toBe(0);
     expect(cumulativeXpForRank(33)).toBe(1_902_000);
     expect(cumulativeXpForRank(50)).toBe(12_179_000);
     expect(requiredXpForNextRank(33)).toBe(241_000);
